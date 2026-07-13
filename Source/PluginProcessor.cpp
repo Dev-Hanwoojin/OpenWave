@@ -26,6 +26,9 @@ namespace
             juce::ParameterID { prefix + "Pan", 1 }, prefix + " Pan",
             juce::NormalisableRange<float> (-1.0f, 1.0f), 0.0f));
 
+        params.push_back (std::make_unique<juce::AudioParameterInt> (
+            juce::ParameterID { prefix + "Octave", 1 }, prefix + " Octave", -4, 4, 0));
+
         params.push_back (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { prefix + "FineTune", 1 }, prefix + " Fine Tune",
             juce::NormalisableRange<float> (-100.0f, 100.0f), 0.0f));
@@ -222,7 +225,8 @@ void OscillatorLayer::renderNextSample (VoiceOscillatorState& voice, double samp
     const float volume  = juce::jlimit (0.0f, 2.0f, volumeParam->load() * modVolumeMultiplier);
     const float basePan = juce::jlimit (-1.0f, 1.0f, panParam->load() + modPanOffset);
     const float fineTuneCents = fineTuneParam->load() + modFineTuneCents;
-    const double fineTuneMultiplier = std::pow (2.0, fineTuneCents / 1200.0);
+    const double octaveMultiplier = std::pow (2.0, static_cast<double> (octaveParam->load()));
+    const double fineTuneMultiplier = std::pow (2.0, fineTuneCents / 1200.0) * octaveMultiplier;
 
     const int numVoices = juce::jlimit (1, maxUnisonVoices, static_cast<int> (std::round (unisonVoicesParam->load())));
     const float detuneAmount = unisonDetuneParam->load();
@@ -285,6 +289,7 @@ OpenwaveAudioProcessor::OpenwaveAudioProcessor()
         osc.waveformParam     = apvts.getRawParameterValue (prefix + "Waveform");
         osc.volumeParam       = apvts.getRawParameterValue (prefix + "Volume");
         osc.panParam          = apvts.getRawParameterValue (prefix + "Pan");
+        osc.octaveParam       = apvts.getRawParameterValue (prefix + "Octave");
         osc.fineTuneParam     = apvts.getRawParameterValue (prefix + "FineTune");
         osc.unisonVoicesParam = apvts.getRawParameterValue (prefix + "UnisonVoices");
         osc.unisonDetuneParam = apvts.getRawParameterValue (prefix + "UnisonDetune");

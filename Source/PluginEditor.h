@@ -43,6 +43,8 @@ private:
         juce::Label volumeLabel;
         std::unique_ptr<ModulatableSlider> panSlider;
         juce::Label panLabel;
+        juce::Slider octaveSlider;
+        juce::Label octaveLabel;
         std::unique_ptr<ModulatableSlider> fineTuneSlider;
         juce::Label fineTuneLabel;
 
@@ -79,6 +81,7 @@ private:
         std::unique_ptr<ComboBoxAttachment> waveformAttachment;
         std::unique_ptr<SliderAttachment>   volumeAttachment;
         std::unique_ptr<SliderAttachment>   panAttachment;
+        std::unique_ptr<SliderAttachment>   octaveAttachment;
         std::unique_ptr<SliderAttachment>   fineTuneAttachment;
         std::unique_ptr<SliderAttachment>   wtPosAttachment;
         std::unique_ptr<SliderAttachment>   unisonVoicesAttachment;

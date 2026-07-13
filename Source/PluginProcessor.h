@@ -274,6 +274,7 @@ struct OscillatorLayer
     std::atomic<float>* waveformParam      = nullptr;
     std::atomic<float>* volumeParam        = nullptr;
     std::atomic<float>* panParam           = nullptr;
+    std::atomic<float>* octaveParam        = nullptr;
     std::atomic<float>* fineTuneParam      = nullptr;
     std::atomic<float>* unisonVoicesParam  = nullptr;
     std::atomic<float>* unisonDetuneParam  = nullptr;

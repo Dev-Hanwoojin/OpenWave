@@ -96,6 +96,15 @@ void OpenwaveAudioProcessorEditor::OscillatorControls::setup (
     panAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "Pan", *panSlider);
     applyDecimalFormat (*panSlider, 2);
 
+    octaveSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    octaveSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    parent.addAndMakeVisible (octaveSlider);
+    octaveLabel.setText ("Octave", juce::dontSendNotification);
+    octaveLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (octaveLabel);
+    octaveAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "Octave", octaveSlider);
+    applyDecimalFormat (octaveSlider, 0);
+
     fineTuneSlider = std::make_unique<ModulatableSlider> (proc, targetBase + OpenwaveAudioProcessor::Osc1FineTune);
     fineTuneSlider->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     fineTuneSlider->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
@@ -285,10 +294,10 @@ void OpenwaveAudioProcessorEditor::OscillatorControls::layout (juce::Rectangle<i
         if (waveformPreview != nullptr) waveformPreview->setBounds (waveArea);
     }
 
-    layoutKnobRow (area.removeFromTop (92), 4, [this] (int i, juce::Rectangle<int> knobArea)
+    layoutKnobRow (area.removeFromTop (92), 5, [this] (int i, juce::Rectangle<int> knobArea)
     {
-        juce::Slider* sliders[] { volumeSlider.get(), panSlider.get(), fineTuneSlider.get(), &wtPosSlider };
-        juce::Label*  labels[]  { &volumeLabel, &panLabel, &fineTuneLabel, &wtPosLabel };
+        juce::Slider* sliders[] { volumeSlider.get(), panSlider.get(), &octaveSlider, fineTuneSlider.get(), &wtPosSlider };
+        juce::Label*  labels[]  { &volumeLabel, &panLabel, &octaveLabel, &fineTuneLabel, &wtPosLabel };
         sliders[i]->setBounds (knobArea.removeFromTop (knobArea.getHeight() - 16));
         labels[i]->setBounds (knobArea);
     });

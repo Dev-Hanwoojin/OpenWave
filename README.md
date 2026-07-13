@@ -4,6 +4,12 @@ A Serum-style wavetable synthesizer plugin (VST3 / AU / Standalone) built from s
 
 ![Openwave screenshot](docs/screenshot.png)
 
+## Download
+
+**[⬇ Download the latest Windows installer](https://github.com/Dev-Hanwoojin/OpenWave/releases/latest)**
+
+Installs the VST3 plugin and Standalone app — no DAW or dev tools required. The installer is unsigned, so Windows SmartScreen may warn on first run; click "More info" > "Run anyway".
+
 ## Features
 
 - Dual oscillators with Basic Shapes / Custom / Wavetable modes, discrete wavetable frame stepping via WT Pos, and unison

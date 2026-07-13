@@ -388,19 +388,30 @@ bool OpenwaveAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
     return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
-void OpenwaveAudioProcessor::startVoice (Voice& voice, double frequencyHz)
+void OpenwaveAudioProcessor::startVoice (Voice& voice, double frequencyHz, bool resetPhase, bool retriggerEnvelope)
 {
     for (int o = 0; o < numOscillators; ++o)
     {
         auto& oscState = voice.oscStates[(size_t) o];
         oscState.setFrequency (frequencyHz);
-        oscillators[(size_t) o].triggerPhase (oscState);
-        oscState.ampEnvelope.noteOn();
+        // Skip the phase reset when stealing a voice that's still audibly sounding: jumping
+        // its oscillator phase mid-waveform is what causes the click/pop when fast keyboard
+        // drags exceed the voice count. A fresh/silent voice has no audible signal to jump
+        // from, so resetting its phase there is inaudible and keeps the Phase/Rand knobs working.
+        if (resetPhase)
+            oscillators[(size_t) o].triggerPhase (oscState);
+        // True legato (mono, still-held note changing pitch) skips this too: re-attacking the
+        // envelope on every note during a fast drag never lets Attack/Decay settle, which
+        // reads as a fluttering/crackling amplitude rather than a clean pitch glide.
+        if (retriggerEnvelope)
+            oscState.ampEnvelope.noteOn();
     }
 }
 
-int OpenwaveAudioProcessor::allocatePolyVoice()
+int OpenwaveAudioProcessor::allocatePolyVoice (bool& stolenWhileActive)
 {
+    stolenWhileActive = false;
+
     for (int i = 0; i < maxVoices; ++i)
     {
         auto& v = voices[(size_t) i];
@@ -412,6 +423,9 @@ int OpenwaveAudioProcessor::allocatePolyVoice()
             return i;
         }
     }
+
+    // Nothing fully idle left - every remaining candidate below is still audibly sounding.
+    stolenWhileActive = true;
 
     for (int i = 0; i < maxVoices; ++i)
         if (voices[(size_t) i].released)
@@ -430,14 +444,22 @@ void OpenwaveAudioProcessor::handleNoteOn (int midiNoteNumber)
 
     if (isMono)
     {
-        const bool wasEmpty = heldNotes.empty();
+        auto& voice = voices[0];
+
+        // Dragging the mouse across the on-screen keyboard only ever holds one key down
+        // at a time, so the outgoing key's note-off always arrives before the incoming
+        // key's note-on - by the time we get here, heldNotes has usually already been
+        // emptied by that note-off. Basing "is this a fresh start" on the voice's own
+        // envelope state (rather than heldNotes bookkeeping) is what actually reflects
+        // whether it's silent or still audibly sounding.
+        const bool voiceWasSilent = voice.isIdle();
+
         heldNotes.erase (std::remove (heldNotes.begin(), heldNotes.end(), midiNoteNumber), heldNotes.end());
         heldNotes.push_back (midiNoteNumber);
 
         const double targetFreq = midiNoteToHz (midiNoteNumber);
-        auto& voice = voices[0];
 
-        if (wasEmpty)
+        if (voiceWasSilent)
         {
             monoGlideFrequency.setCurrentAndTargetValue (targetFreq);
             voice.midiNote = midiNoteNumber;
@@ -449,18 +471,22 @@ void OpenwaveAudioProcessor::handleNoteOn (int midiNoteNumber)
             monoGlideFrequency.setTargetValue (targetFreq);
             voice.midiNote = midiNoteNumber;
             voice.released = false;
-            // Re-trigger phase/envelope on every note-on, gliding pitch to the new target.
-            startVoice (voice, voice.oscStates[0].baseFrequencyHz);
+            // Still audibly sounding (e.g. mid-Release from the key you just lifted): glide
+            // pitch and ramp the envelope back up from its current level (smooth, no click
+            // since noteOn() always starts from currentLevel) without resetting phase
+            // (which would click, same as a Poly voice steal would).
+            startVoice (voice, voice.oscStates[0].baseFrequencyHz, false, true);
         }
     }
     else
     {
-        const int index = allocatePolyVoice();
+        bool stolenWhileActive = false;
+        const int index = allocatePolyVoice (stolenWhileActive);
         auto& voice = voices[(size_t) index];
         voice.midiNote = midiNoteNumber;
         voice.released = false;
         voice.age = ++noteOnCounter;
-        startVoice (voice, midiNoteToHz (midiNoteNumber));
+        startVoice (voice, midiNoteToHz (midiNoteNumber), ! stolenWhileActive);
     }
 }
 
@@ -482,7 +508,8 @@ void OpenwaveAudioProcessor::handleNoteOff (int midiNoteNumber)
             const double targetFreq = midiNoteToHz (fallbackNote);
             monoGlideFrequency.setTargetValue (targetFreq);
             voice.midiNote = fallbackNote;
-            startVoice (voice, voice.oscStates[0].baseFrequencyHz);
+            // Same reasoning as the legato branch above: still sounding, true legato.
+            startVoice (voice, voice.oscStates[0].baseFrequencyHz, false, false);
         }
         else
         {
@@ -502,6 +529,27 @@ void OpenwaveAudioProcessor::handleNoteOff (int midiNoteNumber)
                     oscState.ampEnvelope.noteOff();
             }
         }
+    }
+}
+
+namespace
+{
+    // Two oscillators at their default 0.8 volume already sum close to +/-1.6 for a single
+    // note, and up to maxVoices held/overlapping notes during a fast keyboard drag stack up
+    // far beyond that - without any headroom management this clips/wraps at the audio
+    // device and is heard as harsh crackling. Fully transparent below the threshold (normal
+    // single-note playing is untouched); only engages a soft knee for genuine overs, so it
+    // never hard-clips or wraps.
+    float safetyLimiter (float x)
+    {
+        constexpr float threshold = 0.98f;
+        const float absX = std::abs (x);
+        if (absX <= threshold)
+            return x;
+
+        const float over = absX - threshold;
+        const float compressed = threshold + over / (1.0f + over * 4.0f);
+        return x < 0.0f ? -compressed : compressed;
     }
 }
 
@@ -641,6 +689,13 @@ void OpenwaveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     juce::dsp::AudioBlock<float> block (buffer);
     juce::dsp::ProcessContextReplacing<float> context (block);
     masterReverb.process (context);
+
+    for (int i = 0; i < buffer.getNumSamples(); ++i)
+    {
+        left[i] = safetyLimiter (left[i]);
+        if (right != nullptr)
+            right[i] = safetyLimiter (right[i]);
+    }
 }
 
 juce::AudioProcessorEditor* OpenwaveAudioProcessor::createEditor()
@@ -663,30 +718,130 @@ void OpenwaveAudioProcessor::setCurrentProgram (int) {}
 const juce::String OpenwaveAudioProcessor::getProgramName (int) { return {}; }
 void OpenwaveAudioProcessor::changeProgramName (int, const juce::String&) {}
 
+namespace
+{
+    juce::String floatArrayToBase64 (const std::atomic<float>* data, int count)
+    {
+        std::vector<float> buffer ((size_t) count);
+        for (int i = 0; i < count; ++i)
+            buffer[(size_t) i] = data[i].load (std::memory_order_relaxed);
+
+        juce::MemoryBlock mb (buffer.data(), buffer.size() * sizeof (float));
+        return mb.toBase64Encoding();
+    }
+
+    void base64ToFloatArray (const juce::String& base64, std::atomic<float>* data, int count)
+    {
+        juce::MemoryBlock mb;
+        if (! mb.fromBase64Encoding (base64) || mb.getSize() < (size_t) count * sizeof (float))
+            return;
+
+        const auto* src = static_cast<const float*> (mb.getData());
+        for (int i = 0; i < count; ++i)
+            data[i].store (src[i], std::memory_order_relaxed);
+    }
+}
+
 void OpenwaveAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
-    if (auto xml = state.createXml())
-    {
-        for (int lfoIdx = 0; lfoIdx < numLfos; ++lfoIdx)
-            for (int t = 0; t < numModTargets; ++t)
-                xml->setAttribute ("modConn_" + juce::String (lfoIdx) + "_" + juce::String (t),
-                                    isModConnected (lfoIdx, t));
-
+    if (auto xml = getFullStateXml())
         copyXmlToBinary (*xml, destData);
-    }
 }
 
 void OpenwaveAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
-    {
-        for (int lfoIdx = 0; lfoIdx < numLfos; ++lfoIdx)
-            for (int t = 0; t < numModTargets; ++t)
-                setModConnected (lfoIdx, t,
-                    xml->getBoolAttribute ("modConn_" + juce::String (lfoIdx) + "_" + juce::String (t), false));
+        setFullStateFromXml (*xml);
+}
 
-        apvts.replaceState (juce::ValueTree::fromXml (*xml));
+std::unique_ptr<juce::XmlElement> OpenwaveAudioProcessor::getFullStateXml()
+{
+    auto state = apvts.copyState();
+    auto xml = state.createXml();
+    if (xml == nullptr)
+        return nullptr;
+
+    for (int lfoIdx = 0; lfoIdx < numLfos; ++lfoIdx)
+        for (int t = 0; t < numModTargets; ++t)
+            xml->setAttribute ("modConn_" + juce::String (lfoIdx) + "_" + juce::String (t),
+                                isModConnected (lfoIdx, t));
+
+    for (int oscIdx = 0; oscIdx < numOscillators; ++oscIdx)
+    {
+        auto& osc = oscillators[(size_t) oscIdx];
+        const juce::String oscPrefix = "osc" + juce::String (oscIdx + 1);
+
+        xml->setAttribute (oscPrefix + "CustomWave", floatArrayToBase64 (osc.customWaveTable.data(), customShapeTableSize));
+        xml->setAttribute (oscPrefix + "CustomLfo",  floatArrayToBase64 (osc.lfo.customTable.data(), customShapeTableSize));
+
+        if (auto frames = std::atomic_load (&osc.wavetableFrames))
+        {
+            auto* wtXml = xml->createNewChildElement (oscPrefix + "Wavetable");
+            wtXml->setAttribute ("frameCount", (int) frames->size());
+            wtXml->setAttribute ("frameSize", wavetableFrameSize);
+
+            juce::MemoryBlock raw;
+            for (auto& frame : *frames)
+                raw.append (frame.data(), frame.size() * sizeof (float));
+            wtXml->setAttribute ("data", raw.toBase64Encoding());
+        }
+    }
+
+    return xml;
+}
+
+void OpenwaveAudioProcessor::setFullStateFromXml (const juce::XmlElement& xml)
+{
+    for (int lfoIdx = 0; lfoIdx < numLfos; ++lfoIdx)
+        for (int t = 0; t < numModTargets; ++t)
+            setModConnected (lfoIdx, t,
+                xml.getBoolAttribute ("modConn_" + juce::String (lfoIdx) + "_" + juce::String (t), false));
+
+    for (int oscIdx = 0; oscIdx < numOscillators; ++oscIdx)
+    {
+        auto& osc = oscillators[(size_t) oscIdx];
+        const juce::String oscPrefix = "osc" + juce::String (oscIdx + 1);
+
+        base64ToFloatArray (xml.getStringAttribute (oscPrefix + "CustomWave"), osc.customWaveTable.data(), customShapeTableSize);
+        base64ToFloatArray (xml.getStringAttribute (oscPrefix + "CustomLfo"), osc.lfo.customTable.data(), customShapeTableSize);
+
+        if (auto* wtXml = xml.getChildByName (oscPrefix + "Wavetable"))
+        {
+            const int frameCount = wtXml->getIntAttribute ("frameCount");
+            const int frameSize  = wtXml->getIntAttribute ("frameSize", wavetableFrameSize);
+
+            juce::MemoryBlock raw;
+            raw.fromBase64Encoding (wtXml->getStringAttribute ("data"));
+
+            if (frameCount > 0 && frameSize > 0
+                && raw.getSize() >= (size_t) frameCount * (size_t) frameSize * sizeof (float))
+            {
+                auto frames = std::make_shared<WavetableFrames> ((size_t) frameCount, std::vector<float> ((size_t) frameSize));
+                const auto* src = static_cast<const float*> (raw.getData());
+                for (int f = 0; f < frameCount; ++f)
+                    std::copy (src + f * frameSize, src + (f + 1) * frameSize, (*frames)[(size_t) f].begin());
+                osc.setWavetableFrames (frames);
+            }
+        }
+    }
+
+    apvts.replaceState (juce::ValueTree::fromXml (xml));
+}
+
+void OpenwaveAudioProcessor::resetToDefaultState()
+{
+    for (auto* param : getParameters())
+        param->setValueNotifyingHost (param->getDefaultValue());
+
+    for (int lfoIdx = 0; lfoIdx < numLfos; ++lfoIdx)
+        for (int t = 0; t < numModTargets; ++t)
+            setModConnected (lfoIdx, t, false);
+
+    for (auto& osc : oscillators)
+    {
+        computeDefaultShapeTable (osc.customWaveTable);
+        computeDefaultShapeTable (osc.lfo.customTable);
+        osc.setWavetableFrames (createDefaultWavetable());
     }
 }
 

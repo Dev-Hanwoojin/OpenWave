@@ -5,6 +5,9 @@ out/
 # Installer output
 installer/output/
 
+# Steinberg ASIO SDK (separately licensed, not redistributable)
+ASIO-SDK*/
+
 # Visual Studio
 .vs/
 *.user

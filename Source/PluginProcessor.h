@@ -405,6 +405,16 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // Full processor state (APVTS + mod matrix + custom shape tables + loaded
+    // wavetable), shared by the host state save/restore above and by PresetManager
+    // for standalone .owpreset files.
+    std::unique_ptr<juce::XmlElement> getFullStateXml();
+    void setFullStateFromXml (const juce::XmlElement& xml);
+
+    // Resets every parameter to its default value and every custom table/wavetable
+    // to its built-in default. Used for the "Init" preset.
+    void resetToDefaultState();
+
     juce::MidiKeyboardState& getKeyboardState() { return keyboardState; }
 
     std::atomic<float>* getCustomLfoTable (int oscIndex)
@@ -495,7 +505,13 @@ private:
         juce::int64 age = 0;
         std::array<VoiceOscillatorState, numOscillators> oscStates;
 
-        bool isIdle() const { return oscStates[0].ampEnvelope.stage == CurveEnvelope::Stage::Idle; }
+        bool isIdle() const
+        {
+            for (auto& oscState : oscStates)
+                if (oscState.ampEnvelope.stage != CurveEnvelope::Stage::Idle)
+                    return false;
+            return true;
+        }
     };
 
     std::array<Voice, maxVoices> voices;
@@ -510,8 +526,8 @@ private:
 
     static double midiNoteToHz (int noteNumber) { return juce::MidiMessage::getMidiNoteInHertz (noteNumber); }
 
-    int allocatePolyVoice();
-    void startVoice (Voice& voice, double frequencyHz);
+    int allocatePolyVoice (bool& stolenWhileActive);
+    void startVoice (Voice& voice, double frequencyHz, bool resetPhase = true, bool retriggerEnvelope = true);
 
     void handleNoteOn (int midiNoteNumber);
     void handleNoteOff (int midiNoteNumber);

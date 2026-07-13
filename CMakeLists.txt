@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Openwave VERSION 0.1.0)
+project(Openwave VERSION 0.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,7 +32,8 @@ target_sources(Openwave
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
         Source/LfoShapeEditor.cpp
-        Source/EnvelopeEditor.cpp)
+        Source/EnvelopeEditor.cpp
+        Source/PresetManager.cpp)
 
 target_compile_definitions(Openwave
     PUBLIC
@@ -50,3 +51,17 @@ target_link_libraries(Openwave
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# Steinberg's ASIO SDK can't be redistributed in this repo (separate license from
+# steinberg.net), so ASIO support is optional: point ASIO_SDK_DIR at a local copy to
+# enable it. Without it, the Standalone app falls back to WASAPI/DirectSound.
+set(ASIO_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ASIO-SDK_2.3.4_2025-10-15/ASIOSDK" CACHE PATH
+    "Path to a local Steinberg ASIO SDK checkout (optional)")
+
+if(EXISTS "${ASIO_SDK_DIR}/common/iasiodrv.h")
+    message(STATUS "ASIO SDK found at ${ASIO_SDK_DIR} - enabling ASIO support")
+    target_compile_definitions(Openwave PUBLIC JUCE_ASIO=1)
+    target_include_directories(Openwave PRIVATE "${ASIO_SDK_DIR}/common")
+else()
+    message(STATUS "ASIO SDK not found at ${ASIO_SDK_DIR} - building without ASIO support")
+endif()

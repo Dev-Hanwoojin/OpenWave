@@ -359,7 +359,8 @@ void OpenwaveAudioProcessorEditor::OscillatorControls::layout (juce::Rectangle<i
 
 OpenwaveAudioProcessorEditor::OpenwaveAudioProcessorEditor (OpenwaveAudioProcessor& p)
     : AudioProcessorEditor (&p), tooltipWindow (this), processorRef (p),
-      midiKeyboard (p.getKeyboardState(), juce::MidiKeyboardComponent::horizontalKeyboard)
+      midiKeyboard (p.getKeyboardState(), juce::MidiKeyboardComponent::horizontalKeyboard),
+      presetManager (p)
 {
     setLookAndFeel (&lookAndFeel);
 
@@ -369,9 +370,33 @@ OpenwaveAudioProcessorEditor::OpenwaveAudioProcessorEditor (OpenwaveAudioProcess
     midiKeyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, juce::Colour (0xffff8c3c));
     midiKeyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, juce::Colour (0xffff8c3c).withAlpha (0.3f));
 
-    statusLabel.setText ("Oscillator MVP - click a key or play a MIDI note", juce::dontSendNotification);
-    statusLabel.setJustificationType (juce::Justification::centred);
-    addAndMakeVisible (statusLabel);
+    presetPrevButton.setTooltip ("Load the previous preset.");
+    presetPrevButton.onClick = [this] { presetManager.loadPrevious(); refreshPresetList(); };
+    addAndMakeVisible (presetPrevButton);
+
+    presetNextButton.setTooltip ("Load the next preset.");
+    presetNextButton.onClick = [this] { presetManager.loadNext(); refreshPresetList(); };
+    addAndMakeVisible (presetNextButton);
+
+    presetBox.setEditableText (true);
+    presetBox.setTooltip ("Pick a preset to load, or type a new name and click Save to save one.");
+    presetBox.onChange = [this]
+    {
+        const auto name = presetBox.getText();
+        if (presetManager.getPresetNames().contains (name) && name != presetManager.getCurrentPresetName())
+            loadPresetIntoUi (name);
+    };
+    addAndMakeVisible (presetBox);
+
+    presetSaveButton.setTooltip ("Save the current sound as a preset with the name typed above.");
+    presetSaveButton.onClick = [this] { savePresetFromUi(); };
+    addAndMakeVisible (presetSaveButton);
+
+    presetInitButton.setTooltip ("Reset every parameter back to its default (Init) sound.");
+    presetInitButton.onClick = [this] { presetManager.resetToInit(); refreshPresetList(); };
+    addAndMakeVisible (presetInitButton);
+
+    refreshPresetList();
 
     oscControls[0].setup (*this, processorRef, 0, "OSC 1");
     oscControls[1].setup (*this, processorRef, 1, "OSC 2");
@@ -467,6 +492,29 @@ OpenwaveAudioProcessorEditor::~OpenwaveAudioProcessorEditor()
     setLookAndFeel (nullptr);
 }
 
+void OpenwaveAudioProcessorEditor::refreshPresetList()
+{
+    presetBox.clear (juce::dontSendNotification);
+    presetBox.addItemList (presetManager.getPresetNames(), 1);
+    presetBox.setText (presetManager.getCurrentPresetName(), juce::dontSendNotification);
+}
+
+void OpenwaveAudioProcessorEditor::loadPresetIntoUi (const juce::String& name)
+{
+    presetManager.loadPreset (name);
+    refreshPresetList();
+}
+
+void OpenwaveAudioProcessorEditor::savePresetFromUi()
+{
+    const auto name = presetBox.getText().trim();
+    if (name.isEmpty())
+        return;
+
+    if (presetManager.savePreset (name))
+        refreshPresetList();
+}
+
 void OpenwaveAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
@@ -487,7 +535,19 @@ void OpenwaveAudioProcessorEditor::paint (juce::Graphics& g)
 void OpenwaveAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds();
-    statusLabel.setBounds (area.removeFromTop (30));
+
+    {
+        auto presetRow = area.removeFromTop (30).reduced (8, 2);
+        presetInitButton.setBounds (presetRow.removeFromLeft (44));
+        presetRow.removeFromLeft (4);
+        presetPrevButton.setBounds (presetRow.removeFromLeft (28));
+        presetRow.removeFromLeft (2);
+        presetNextButton.setBounds (presetRow.removeFromLeft (28));
+        presetRow.removeFromLeft (4);
+        presetSaveButton.setBounds (presetRow.removeFromRight (60));
+        presetRow.removeFromRight (4);
+        presetBox.setBounds (presetRow);
+    }
 
     midiKeyboard.setBounds (area.removeFromBottom (100).reduced (10));
 

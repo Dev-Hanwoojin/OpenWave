@@ -9,6 +9,7 @@
 #include "OpenwaveLookAndFeel.h"
 #include "LfoDragHandle.h"
 #include "WaveformPreview.h"
+#include "PresetManager.h"
 #include <array>
 
 class OpenwaveAudioProcessorEditor : public juce::AudioProcessorEditor,
@@ -104,8 +105,18 @@ private:
     juce::TooltipWindow tooltipWindow;
 
     OpenwaveAudioProcessor& processorRef;
-    juce::Label statusLabel;
     juce::MidiKeyboardComponent midiKeyboard;
+
+    PresetManager presetManager;
+    juce::ComboBox presetBox;
+    juce::TextButton presetPrevButton { "<" };
+    juce::TextButton presetNextButton { ">" };
+    juce::TextButton presetSaveButton { "Save" };
+    juce::TextButton presetInitButton { "Init" };
+
+    void refreshPresetList();
+    void loadPresetIntoUi (const juce::String& name);
+    void savePresetFromUi();
 
     std::array<OscillatorControls, 2> oscControls;
     std::array<juce::Rectangle<int>, 2> oscPanelBounds;

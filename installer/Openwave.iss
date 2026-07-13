@@ -1,5 +1,5 @@
 #define MyAppName "Openwave"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "WooJin Han"
 #define MyAppURL "https://github.com/Dev-Hanwoojin/OpenWave"
 

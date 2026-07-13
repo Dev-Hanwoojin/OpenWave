@@ -1,0 +1,15 @@
+# CMake build output (includes JUCE fetched via FetchContent)
+build/
+out/
+
+# Visual Studio
+.vs/
+*.user
+*.sln.docstates
+
+# CMake user-specific
+CMakeUserPresets.json
+
+# OS junk
+Thumbs.db
+.DS_Store

@@ -1,0 +1,516 @@
+#include "PluginEditor.h"
+
+namespace
+{
+    // AudioProcessorValueTreeState::SliderAttachment always overwrites
+    // slider.textFromValueFunction with its own parameter-text formatter, so
+    // Slider::setNumDecimalPlacesToDisplay() alone has no effect on an attached
+    // slider. Call this AFTER creating the attachment to force a short, fixed-precision
+    // display instead.
+    void applyDecimalFormat (juce::Slider& slider, int decimalPlaces, const juce::String& suffix = {})
+    {
+        slider.textFromValueFunction = [decimalPlaces, suffix] (double v)
+        {
+            return juce::String (v, decimalPlaces) + suffix;
+        };
+        slider.updateText();
+    }
+}
+
+void OpenwaveAudioProcessorEditor::OscillatorControls::setup (
+    juce::Component& parent, OpenwaveAudioProcessor& proc, int oscIndex,
+    const juce::String& displayName)
+{
+    auto& apvts = proc.apvts;
+    const juce::String oscId = "osc" + juce::String (oscIndex + 1);
+    const int targetBase = oscIndex * 3;
+
+    label.setText (displayName, juce::dontSendNotification);
+    label.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (label);
+
+    enabledButton.setButtonText ("On");
+    parent.addAndMakeVisible (enabledButton);
+    enabledAttachment = std::make_unique<ButtonAttachment> (apvts, oscId + "Enabled", enabledButton);
+
+    waveformBox.addItemList ({ "Basic Shapes", "Custom", "Wavetable" }, 1);
+    parent.addAndMakeVisible (waveformBox);
+    waveformAttachment = std::make_unique<ComboBoxAttachment> (apvts, oscId + "Waveform", waveformBox);
+    waveformBox.onChange = [this] { updateWaveformPreviewVisibility(); };
+
+    waveShapeEditor = std::make_unique<LfoShapeEditor> (proc.getCustomOscTable (oscIndex), customShapeTableSize);
+    waveShapeEditor->setTooltip ("Click/drag to draw a custom waveform. Select \"Custom\" above to use it.");
+    parent.addAndMakeVisible (*waveShapeEditor);
+
+    waveformPreview = std::make_unique<WaveformPreview> (
+        [&proc, oscIndex] (double t) { return proc.previewOscWaveform (oscIndex, t); });
+    waveformPreview->setTooltip ("Live preview of the current Basic Shapes/Wavetable frame at WT Pos. Select \"Custom\" above to draw your own instead.");
+    parent.addAndMakeVisible (*waveformPreview);
+
+    updateWaveformPreviewVisibility();
+
+    loadWavetableButton.setButtonText ("Load WT...");
+    loadWavetableButton.setTooltip ("Load a .wav wavetable file (single-cycle frames of 2048 samples each). Select \"Wavetable\" above to use it.");
+    parent.addAndMakeVisible (loadWavetableButton);
+    loadWavetableButton.onClick = [this, &proc, oscIndex]
+    {
+        wavetableFileChooser = std::make_unique<juce::FileChooser> ("Load Wavetable (.wav)", juce::File(), "*.wav");
+        wavetableFileChooser->launchAsync (
+            juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [&proc, oscIndex] (const juce::FileChooser& fc)
+            {
+                auto file = fc.getResult();
+                if (file.existsAsFile())
+                    proc.loadWavetableFromFile (oscIndex, file);
+            });
+    };
+
+    wtPosSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    wtPosSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    parent.addAndMakeVisible (wtPosSlider);
+    wtPosLabel.setText ("WT Pos", juce::dontSendNotification);
+    wtPosLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (wtPosLabel);
+    wtPosAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "WtPos", wtPosSlider);
+    applyDecimalFormat (wtPosSlider, 2);
+
+    volumeSlider = std::make_unique<ModulatableSlider> (proc, targetBase + OpenwaveAudioProcessor::Osc1Volume);
+    volumeSlider->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    volumeSlider->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    volumeSlider->setTooltip ("Right-click to link an LFO to Volume.");
+    parent.addAndMakeVisible (*volumeSlider);
+    volumeLabel.setText ("Volume", juce::dontSendNotification);
+    volumeLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (volumeLabel);
+    volumeAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "Volume", *volumeSlider);
+    applyDecimalFormat (*volumeSlider, 2);
+
+    panSlider = std::make_unique<ModulatableSlider> (proc, targetBase + OpenwaveAudioProcessor::Osc1Pan);
+    panSlider->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    panSlider->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    panSlider->setTooltip ("Right-click to link an LFO to Pan.");
+    parent.addAndMakeVisible (*panSlider);
+    panLabel.setText ("Pan", juce::dontSendNotification);
+    panLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (panLabel);
+    panAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "Pan", *panSlider);
+    applyDecimalFormat (*panSlider, 2);
+
+    fineTuneSlider = std::make_unique<ModulatableSlider> (proc, targetBase + OpenwaveAudioProcessor::Osc1FineTune);
+    fineTuneSlider->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    fineTuneSlider->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    fineTuneSlider->setTooltip ("Right-click to link an LFO to Fine Tune (vibrato).");
+    parent.addAndMakeVisible (*fineTuneSlider);
+    fineTuneLabel.setText ("Fine Tune", juce::dontSendNotification);
+    fineTuneLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (fineTuneLabel);
+    fineTuneAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "FineTune", *fineTuneSlider);
+    applyDecimalFormat (*fineTuneSlider, 1, " ct");
+
+    unisonLabel.setText ("Unison / Phase", juce::dontSendNotification);
+    unisonLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (unisonLabel);
+
+    unisonVoicesSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    unisonVoicesSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    parent.addAndMakeVisible (unisonVoicesSlider);
+    unisonVoicesLabel.setText ("Voices", juce::dontSendNotification);
+    unisonVoicesLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (unisonVoicesLabel);
+    unisonVoicesAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "UnisonVoices", unisonVoicesSlider);
+    applyDecimalFormat (unisonVoicesSlider, 0);
+
+    unisonDetuneSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    unisonDetuneSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    parent.addAndMakeVisible (unisonDetuneSlider);
+    unisonDetuneLabel.setText ("Detune", juce::dontSendNotification);
+    unisonDetuneLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (unisonDetuneLabel);
+    unisonDetuneAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "UnisonDetune", unisonDetuneSlider);
+    applyDecimalFormat (unisonDetuneSlider, 2);
+
+    unisonSpreadSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    unisonSpreadSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    parent.addAndMakeVisible (unisonSpreadSlider);
+    unisonSpreadLabel.setText ("Spread", juce::dontSendNotification);
+    unisonSpreadLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (unisonSpreadLabel);
+    unisonSpreadAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "UnisonSpread", unisonSpreadSlider);
+    applyDecimalFormat (unisonSpreadSlider, 2);
+
+    phaseSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    phaseSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    phaseSlider.setTooltip ("Waveform start position on every note-on.");
+    parent.addAndMakeVisible (phaseSlider);
+    phaseLabel.setText ("Phase", juce::dontSendNotification);
+    phaseLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (phaseLabel);
+    phaseAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "Phase", phaseSlider);
+    applyDecimalFormat (phaseSlider, 0, " deg");
+
+    phaseRandSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    phaseRandSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    phaseRandSlider.setTooltip ("0 = always start at Phase exactly (punchy/plucky). 1 = fully random start per note (rich/natural).");
+    parent.addAndMakeVisible (phaseRandSlider);
+    phaseRandLabel.setText ("Rand", juce::dontSendNotification);
+    phaseRandLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (phaseRandLabel);
+    phaseRandAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "PhaseRand", phaseRandSlider);
+    applyDecimalFormat (phaseRandSlider, 2);
+
+    envLabel.setText ("AMP ENV", juce::dontSendNotification);
+    envLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (envLabel);
+
+    envelopeEditor = std::make_unique<EnvelopeEditor> (apvts, oscId + "Attack", oscId + "Decay",
+                                                        oscId + "Sustain", oscId + "Release",
+                                                        oscId + "AttackCurve", oscId + "DecayCurve", oscId + "ReleaseCurve");
+    envelopeEditor->setTooltip ("Drag the dots to shape Attack, Decay/Sustain, and Release. Drag the small white handles to bend each curve.");
+    parent.addAndMakeVisible (*envelopeEditor);
+
+    lfoLabel.setText ("LFO", juce::dontSendNotification);
+    lfoLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (lfoLabel);
+
+    lfoDragHandle = std::make_unique<LfoDragHandle> (oscIndex);
+    parent.addAndMakeVisible (*lfoDragHandle);
+
+    lfoEnabledButton.setButtonText ("On");
+    parent.addAndMakeVisible (lfoEnabledButton);
+    lfoEnabledAttachment = std::make_unique<ButtonAttachment> (apvts, oscId + "LfoEnabled", lfoEnabledButton);
+
+    lfoWaveformBox.addItemList ({ "Sine", "Triangle", "Square", "Saw", "Sample & Hold", "Custom" }, 1);
+    parent.addAndMakeVisible (lfoWaveformBox);
+    lfoWaveformAttachment = std::make_unique<ComboBoxAttachment> (apvts, oscId + "LfoWaveform", lfoWaveformBox);
+
+    lfoShapeEditor = std::make_unique<LfoShapeEditor> (proc.getCustomLfoTable (oscIndex), customShapeTableSize);
+    lfoShapeEditor->setTooltip ("Click/drag to draw a custom LFO shape. Select \"Custom\" above to use it.");
+    parent.addAndMakeVisible (*lfoShapeEditor);
+
+    lfoSyncButton.setButtonText ("Sync");
+    lfoSyncButton.setTooltip ("Switch the LFO between free Hz and host-tempo-synced note divisions.");
+    parent.addAndMakeVisible (lfoSyncButton);
+    lfoSyncEnabledAttachment = std::make_unique<ButtonAttachment> (apvts, oscId + "LfoSyncEnabled", lfoSyncButton);
+    lfoSyncButton.onClick = [this] { updateLfoSyncVisibility(); };
+
+    lfoSyncDivisionBox.addItemList ({ "1/16 T", "1/16", "1/16 D", "1/8 T", "1/8", "1/8 D",
+                                       "1/4 T", "1/4", "1/4 D", "1/2", "1/1", "2/1" }, 1);
+    parent.addAndMakeVisible (lfoSyncDivisionBox);
+    lfoSyncDivisionAttachment = std::make_unique<ComboBoxAttachment> (apvts, oscId + "LfoSyncDivision", lfoSyncDivisionBox);
+
+    lfoRateSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    lfoRateSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    parent.addAndMakeVisible (lfoRateSlider);
+    lfoRateLabel.setText ("Rate", juce::dontSendNotification);
+    lfoRateLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (lfoRateLabel);
+    lfoRateAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "LfoRate", lfoRateSlider);
+    applyDecimalFormat (lfoRateSlider, 2, " Hz");
+
+    updateLfoSyncVisibility();
+
+    lfoDepthSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    lfoDepthSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    parent.addAndMakeVisible (lfoDepthSlider);
+    lfoDepthLabel.setText ("Depth", juce::dontSendNotification);
+    lfoDepthLabel.setJustificationType (juce::Justification::centred);
+    parent.addAndMakeVisible (lfoDepthLabel);
+    lfoDepthAttachment = std::make_unique<SliderAttachment> (apvts, oscId + "LfoDepth", lfoDepthSlider);
+    applyDecimalFormat (lfoDepthSlider, 2);
+}
+
+void OpenwaveAudioProcessorEditor::OscillatorControls::updateLfoSyncVisibility()
+{
+    const bool synced = lfoSyncButton.getToggleState();
+    lfoSyncDivisionBox.setVisible (synced);
+    lfoRateSlider.setVisible (! synced);
+    lfoRateLabel.setVisible (! synced);
+}
+
+void OpenwaveAudioProcessorEditor::OscillatorControls::updateWaveformPreviewVisibility()
+{
+    const bool isCustom = waveformBox.getSelectedItemIndex() == 1; // "Basic Shapes", Custom, Wavetable
+    if (waveShapeEditor != nullptr)  waveShapeEditor->setVisible (isCustom);
+    if (waveformPreview != nullptr)  waveformPreview->setVisible (! isCustom);
+}
+
+namespace
+{
+    // Lays out `count` equal-width knob+label pairs across `row`, calling setKnob(i, knobArea)
+    // for each. Used to keep knob rows proportional to whatever column width is available,
+    // since OSC panels are now narrower (side-by-side) than before.
+    template <typename SetKnobFn>
+    void layoutKnobRow (juce::Rectangle<int> row, int count, SetKnobFn&& setKnob)
+    {
+        const int knobWidth = row.getWidth() / count;
+        for (int i = 0; i < count; ++i)
+        {
+            auto knobArea = (i == count - 1) ? row : row.removeFromLeft (knobWidth);
+            setKnob (i, knobArea);
+        }
+    }
+}
+
+void OpenwaveAudioProcessorEditor::OscillatorControls::layout (juce::Rectangle<int> area)
+{
+    auto headerRow = area.removeFromTop (26);
+    enabledButton.setBounds (headerRow.removeFromRight (44).reduced (2, 3));
+    waveformBox.setBounds (headerRow.removeFromRight (110).reduced (2, 3));
+    loadWavetableButton.setBounds (headerRow.removeFromRight (80).reduced (2, 3));
+    label.setBounds (headerRow);
+
+    {
+        auto waveArea = area.removeFromTop (90).reduced (2);
+        if (waveShapeEditor != nullptr) waveShapeEditor->setBounds (waveArea);
+        if (waveformPreview != nullptr) waveformPreview->setBounds (waveArea);
+    }
+
+    layoutKnobRow (area.removeFromTop (92), 4, [this] (int i, juce::Rectangle<int> knobArea)
+    {
+        juce::Slider* sliders[] { volumeSlider.get(), panSlider.get(), fineTuneSlider.get(), &wtPosSlider };
+        juce::Label*  labels[]  { &volumeLabel, &panLabel, &fineTuneLabel, &wtPosLabel };
+        sliders[i]->setBounds (knobArea.removeFromTop (knobArea.getHeight() - 16));
+        labels[i]->setBounds (knobArea);
+    });
+
+    area.removeFromTop (6); // gap
+
+    unisonLabel.setBounds (area.removeFromTop (16));
+    layoutKnobRow (area.removeFromTop (92), 5, [this] (int i, juce::Rectangle<int> knobArea)
+    {
+        juce::Slider* sliders[] { &unisonVoicesSlider, &unisonDetuneSlider, &unisonSpreadSlider, &phaseSlider, &phaseRandSlider };
+        juce::Label*  labels[]  { &unisonVoicesLabel,  &unisonDetuneLabel,  &unisonSpreadLabel,  &phaseLabel,  &phaseRandLabel };
+        sliders[i]->setBounds (knobArea.removeFromTop (knobArea.getHeight() - 16));
+        labels[i]->setBounds (knobArea);
+    });
+
+    area.removeFromTop (6); // gap
+
+    envLabel.setBounds (area.removeFromTop (16));
+    if (envelopeEditor != nullptr)
+        envelopeEditor->setBounds (area.removeFromTop (90).reduced (2));
+
+    area.removeFromTop (6); // gap
+
+    lfoLabel.setBounds (area.removeFromTop (16));
+
+    auto lfoTopRow = area.removeFromTop (92);
+    if (lfoDragHandle != nullptr)
+        lfoDragHandle->setBounds (lfoTopRow.removeFromLeft (36).reduced (2, 32));
+    lfoEnabledButton.setBounds (lfoTopRow.removeFromLeft (40).reduced (2, 30));
+    lfoWaveformBox.setBounds (lfoTopRow.removeFromLeft (100).reduced (2, 30));
+    lfoSyncButton.setBounds (lfoTopRow.removeFromLeft (50).reduced (2, 32));
+
+    layoutKnobRow (lfoTopRow, 2, [this] (int i, juce::Rectangle<int> knobArea)
+    {
+        if (i == 0)
+        {
+            auto rateKnobArea = knobArea;
+            lfoRateSlider.setBounds (rateKnobArea.removeFromTop (rateKnobArea.getHeight() - 16));
+            lfoRateLabel.setBounds (rateKnobArea);
+            lfoSyncDivisionBox.setBounds (knobArea.reduced (0, 30));
+        }
+        else
+        {
+            lfoDepthSlider.setBounds (knobArea.removeFromTop (knobArea.getHeight() - 16));
+            lfoDepthLabel.setBounds (knobArea);
+        }
+    });
+
+    area.removeFromTop (4); // gap
+
+    if (lfoShapeEditor != nullptr)
+        lfoShapeEditor->setBounds (area.removeFromTop (90).reduced (2));
+}
+
+OpenwaveAudioProcessorEditor::OpenwaveAudioProcessorEditor (OpenwaveAudioProcessor& p)
+    : AudioProcessorEditor (&p), tooltipWindow (this), processorRef (p),
+      midiKeyboard (p.getKeyboardState(), juce::MidiKeyboardComponent::horizontalKeyboard)
+{
+    setLookAndFeel (&lookAndFeel);
+
+    midiKeyboard.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xffe6e6ea));
+    midiKeyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff17171b));
+    midiKeyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff000000));
+    midiKeyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, juce::Colour (0xffff8c3c));
+    midiKeyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, juce::Colour (0xffff8c3c).withAlpha (0.3f));
+
+    statusLabel.setText ("Oscillator MVP - click a key or play a MIDI note", juce::dontSendNotification);
+    statusLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (statusLabel);
+
+    oscControls[0].setup (*this, processorRef, 0, "OSC 1");
+    oscControls[1].setup (*this, processorRef, 1, "OSC 2");
+
+    filterLabel.setText ("FILTER", juce::dontSendNotification);
+    filterLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (filterLabel);
+
+    filterTypeBox.addItemList ({ "Low-pass", "High-pass" }, 1);
+    addAndMakeVisible (filterTypeBox);
+    filterTypeAttachment = std::make_unique<ComboBoxAttachment> (processorRef.apvts, "filterType", filterTypeBox);
+
+    filterCutoffSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    filterCutoffSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 20);
+    addAndMakeVisible (filterCutoffSlider);
+    filterCutoffLabel.setText ("Cutoff", juce::dontSendNotification);
+    filterCutoffLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (filterCutoffLabel);
+    filterCutoffAttachment = std::make_unique<SliderAttachment> (processorRef.apvts, "filterCutoff", filterCutoffSlider);
+    filterCutoffSlider.textFromValueFunction = [] (double v)
+    {
+        if (v >= 1000.0)
+            return juce::String (v / 1000.0, 2) + " kHz";
+        return juce::String (static_cast<int> (v)) + " Hz";
+    };
+    filterCutoffSlider.valueFromTextFunction = [] (const juce::String& text)
+    {
+        const auto trimmed = text.trim();
+        if (trimmed.endsWithIgnoreCase ("khz"))
+            return trimmed.dropLastCharacters (3).getDoubleValue() * 1000.0;
+        return trimmed.getDoubleValue();
+    };
+    filterCutoffSlider.updateText();
+
+    filterResonanceSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    filterResonanceSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 20);
+    addAndMakeVisible (filterResonanceSlider);
+    filterResonanceLabel.setText ("Resonance", juce::dontSendNotification);
+    filterResonanceLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (filterResonanceLabel);
+    filterResonanceAttachment = std::make_unique<SliderAttachment> (processorRef.apvts, "filterResonance", filterResonanceSlider);
+    applyDecimalFormat (filterResonanceSlider, 2);
+
+    fxLabel.setText ("FX", juce::dontSendNotification);
+    fxLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (fxLabel);
+
+    auto setupFxKnob = [this] (juce::Slider& slider, juce::Label& label, const juce::String& text,
+                                std::unique_ptr<SliderAttachment>& attachment, const juce::String& paramId,
+                                int decimalPlaces)
+    {
+        slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+        addAndMakeVisible (slider);
+        label.setText (text, juce::dontSendNotification);
+        label.setJustificationType (juce::Justification::centred);
+        addAndMakeVisible (label);
+        attachment = std::make_unique<SliderAttachment> (processorRef.apvts, paramId, slider);
+        applyDecimalFormat (slider, decimalPlaces);
+    };
+
+    setupFxKnob (distortionDriveSlider, distortionDriveLabel, "Drive",    distortionDriveAttachment, "distortionDrive", 2);
+    setupFxKnob (distortionMixSlider,   distortionMixLabel,   "Dist Mix", distortionMixAttachment,   "distortionMix", 2);
+    setupFxKnob (reverbSizeSlider,      reverbSizeLabel,       "Rev Size", reverbSizeAttachment,       "reverbSize", 2);
+    setupFxKnob (reverbMixSlider,       reverbMixLabel,        "Rev Mix",  reverbMixAttachment,        "reverbMix", 2);
+
+    voiceLabel.setText ("VOICE", juce::dontSendNotification);
+    voiceLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (voiceLabel);
+
+    voiceModeBox.addItemList ({ "Poly", "Mono" }, 1);
+    voiceModeBox.setTooltip ("Poly: multiple notes at once. Mono: one note at a time, with note-priority fallback and Glide.");
+    addAndMakeVisible (voiceModeBox);
+    voiceModeAttachment = std::make_unique<ComboBoxAttachment> (processorRef.apvts, "voiceMode", voiceModeBox);
+
+    glideTimeSlider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    glideTimeSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+    glideTimeSlider.setTooltip ("Portamento glide time between notes in Mono mode.");
+    addAndMakeVisible (glideTimeSlider);
+    glideTimeLabel.setText ("Glide", juce::dontSendNotification);
+    glideTimeLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (glideTimeLabel);
+    glideTimeAttachment = std::make_unique<SliderAttachment> (processorRef.apvts, "glideTime", glideTimeSlider);
+    applyDecimalFormat (glideTimeSlider, 2, " s");
+
+    addAndMakeVisible (midiKeyboard);
+
+    setSize (920, 1130);
+}
+
+OpenwaveAudioProcessorEditor::~OpenwaveAudioProcessorEditor()
+{
+    setLookAndFeel (nullptr);
+}
+
+void OpenwaveAudioProcessorEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+
+    g.setColour (juce::Colour (0xff1e1e24));
+    for (const auto& bounds : oscPanelBounds)
+        g.fillRoundedRectangle (bounds.toFloat(), 8.0f);
+    for (const auto& bounds : bottomPanelBounds)
+        g.fillRoundedRectangle (bounds.toFloat(), 8.0f);
+
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    for (const auto& bounds : oscPanelBounds)
+        g.drawRoundedRectangle (bounds.toFloat(), 8.0f, 1.0f);
+    for (const auto& bounds : bottomPanelBounds)
+        g.drawRoundedRectangle (bounds.toFloat(), 8.0f, 1.0f);
+}
+
+void OpenwaveAudioProcessorEditor::resized()
+{
+    auto area = getLocalBounds();
+    statusLabel.setBounds (area.removeFromTop (30));
+
+    midiKeyboard.setBounds (area.removeFromBottom (100).reduced (10));
+
+    auto bottomStrip = area.removeFromBottom (300).reduced (8, 4);
+    const int bottomPanelHeight = (bottomStrip.getHeight() - 12) / 3; // 3 panels, 2x 6px gaps
+
+    bottomPanelBounds[0] = bottomStrip.removeFromTop (bottomPanelHeight);
+    {
+        auto voiceRow = bottomPanelBounds[0].reduced (10);
+        voiceLabel.setBounds (voiceRow.removeFromLeft (60));
+        voiceModeBox.setBounds (voiceRow.removeFromLeft (140).reduced (10, (voiceRow.getHeight() - 30) / 2));
+
+        auto glideArea = voiceRow.removeFromLeft (90);
+        glideTimeSlider.setBounds (glideArea.removeFromTop (glideArea.getHeight() - 16));
+        glideTimeLabel.setBounds (glideArea);
+    }
+
+    bottomStrip.removeFromTop (6); // gap between panels
+
+    bottomPanelBounds[1] = bottomStrip.removeFromTop (bottomPanelHeight);
+    {
+        auto filterRow = bottomPanelBounds[1].reduced (10);
+        filterLabel.setBounds (filterRow.removeFromLeft (60));
+        filterTypeBox.setBounds (filterRow.removeFromLeft (140).reduced (10, (filterRow.getHeight() - 30) / 2));
+
+        auto cutoffArea = filterRow.removeFromLeft (filterRow.getWidth() / 2);
+        filterCutoffSlider.setBounds (cutoffArea.removeFromTop (cutoffArea.getHeight() - 16));
+        filterCutoffLabel.setBounds (cutoffArea);
+
+        filterResonanceSlider.setBounds (filterRow.removeFromTop (filterRow.getHeight() - 16));
+        filterResonanceLabel.setBounds (filterRow);
+    }
+
+    bottomStrip.removeFromTop (6); // gap between panels
+
+    bottomPanelBounds[2] = bottomStrip;
+    {
+        auto fxRow = bottomPanelBounds[2].reduced (10);
+        fxLabel.setBounds (fxRow.removeFromLeft (60));
+
+        layoutKnobRow (fxRow, 4, [this] (int i, juce::Rectangle<int> knobArea)
+        {
+            juce::Slider* sliders[] { &distortionDriveSlider, &distortionMixSlider, &reverbSizeSlider, &reverbMixSlider };
+            juce::Label*  labels[]  { &distortionDriveLabel,  &distortionMixLabel,  &reverbSizeLabel,  &reverbMixLabel };
+            sliders[i]->setBounds (knobArea.removeFromTop (knobArea.getHeight() - 16));
+            labels[i]->setBounds (knobArea);
+        });
+    }
+
+    // OSC 1 / OSC 2 side by side, Serum-style, instead of stacked top-to-bottom.
+    auto oscRow = area.reduced (8);
+    const int columnWidth = (oscRow.getWidth() - 10) / 2;
+
+    oscPanelBounds[0] = oscRow.removeFromLeft (columnWidth);
+    oscControls[0].layout (oscPanelBounds[0].reduced (6));
+
+    oscRow.removeFromLeft (10); // gap between columns
+    oscPanelBounds[1] = oscRow;
+    oscControls[1].layout (oscPanelBounds[1].reduced (6));
+}

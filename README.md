@@ -2,6 +2,8 @@
 
 A Serum-style wavetable synthesizer plugin (VST3 / AU / Standalone) built from scratch with [JUCE](https://juce.com).
 
+English | [**한국어**](README.ko.md)
+
 ![Openwave screenshot](docs/screenshot.png)
 
 ## Download

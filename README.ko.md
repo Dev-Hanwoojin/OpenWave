@@ -1,6 +1,6 @@
 # Openwave
 
-[JUCE](https://juce.com)로 처음부터 만든 Serum 스타일 웨이브테이블 신디사이저 플러그인(VST3 / AU / Standalone)입니다.
+[JUCE](https://juce.com)로 만든 Serum 스타일 웨이브테이블 신디사이저 플러그인(VST3 / AU / Standalone)입니다.
 
 [**English**](README.md) | 한국어
 

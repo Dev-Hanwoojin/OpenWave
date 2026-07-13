@@ -59,6 +59,8 @@ private:
 
         juce::Label envLabel;
         std::unique_ptr<EnvelopeEditor> envelopeEditor;
+        juce::Slider attackSlider, decaySlider, sustainSlider, releaseSlider;
+        juce::Label attackLabel, decayLabel, sustainLabel, releaseLabel;
 
         juce::Label lfoLabel;
         std::unique_ptr<LfoDragHandle> lfoDragHandle;
@@ -83,6 +85,7 @@ private:
         std::unique_ptr<SliderAttachment>   unisonSpreadAttachment;
         std::unique_ptr<SliderAttachment>   phaseAttachment;
         std::unique_ptr<SliderAttachment>   phaseRandAttachment;
+        std::unique_ptr<SliderAttachment>   attackAttachment, decayAttachment, sustainAttachment, releaseAttachment;
         std::unique_ptr<ButtonAttachment>   lfoEnabledAttachment;
         std::unique_ptr<ComboBoxAttachment> lfoWaveformAttachment;
         std::unique_ptr<ButtonAttachment>   lfoSyncEnabledAttachment;

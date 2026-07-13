@@ -2,6 +2,9 @@
 build/
 out/
 
+# Installer output
+installer/output/
+
 # Visual Studio
 .vs/
 *.user

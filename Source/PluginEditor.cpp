@@ -168,6 +168,26 @@ void OpenwaveAudioProcessorEditor::OscillatorControls::setup (
     envelopeEditor->setTooltip ("Drag the dots to shape Attack, Decay/Sustain, and Release. Drag the small white handles to bend each curve.");
     parent.addAndMakeVisible (*envelopeEditor);
 
+    {
+        juce::Slider* sliders[] { &attackSlider, &decaySlider, &sustainSlider, &releaseSlider };
+        juce::Label*  labels[]  { &attackLabel,  &decayLabel,  &sustainLabel,  &releaseLabel };
+        const char* names[]     { "Attack", "Decay", "Sustain", "Release" };
+        const char* paramIds[]  { "Attack", "Decay", "Sustain", "Release" };
+        std::unique_ptr<SliderAttachment>* attachments[] { &attackAttachment, &decayAttachment, &sustainAttachment, &releaseAttachment };
+
+        for (int i = 0; i < 4; ++i)
+        {
+            sliders[i]->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+            sliders[i]->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
+            parent.addAndMakeVisible (*sliders[i]);
+            labels[i]->setText (names[i], juce::dontSendNotification);
+            labels[i]->setJustificationType (juce::Justification::centred);
+            parent.addAndMakeVisible (*labels[i]);
+            *attachments[i] = std::make_unique<SliderAttachment> (apvts, oscId + paramIds[i], *sliders[i]);
+            applyDecimalFormat (*sliders[i], 2, i == 2 ? "" : " s"); // Sustain is a level (0..1), not a time
+        }
+    }
+
     lfoLabel.setText ("LFO", juce::dontSendNotification);
     lfoLabel.setJustificationType (juce::Justification::centred);
     parent.addAndMakeVisible (lfoLabel);
@@ -292,16 +312,35 @@ void OpenwaveAudioProcessorEditor::OscillatorControls::layout (juce::Rectangle<i
 
     area.removeFromTop (6); // gap
 
+    layoutKnobRow (area.removeFromTop (92), 4, [this] (int i, juce::Rectangle<int> knobArea)
+    {
+        juce::Slider* sliders[] { &attackSlider, &decaySlider, &sustainSlider, &releaseSlider };
+        juce::Label*  labels[]  { &attackLabel,  &decayLabel,  &sustainLabel,  &releaseLabel };
+        sliders[i]->setBounds (knobArea.removeFromTop (knobArea.getHeight() - 16));
+        labels[i]->setBounds (knobArea);
+    });
+
+    area.removeFromTop (6); // gap
+
     lfoLabel.setBounds (area.removeFromTop (16));
 
-    auto lfoTopRow = area.removeFromTop (92);
+    auto lfoTopRow = area.removeFromTop (36);
     if (lfoDragHandle != nullptr)
-        lfoDragHandle->setBounds (lfoTopRow.removeFromLeft (36).reduced (2, 32));
-    lfoEnabledButton.setBounds (lfoTopRow.removeFromLeft (40).reduced (2, 30));
-    lfoWaveformBox.setBounds (lfoTopRow.removeFromLeft (100).reduced (2, 30));
-    lfoSyncButton.setBounds (lfoTopRow.removeFromLeft (50).reduced (2, 32));
+        lfoDragHandle->setBounds (lfoTopRow.removeFromLeft (36).reduced (2, 4));
+    lfoEnabledButton.setBounds (lfoTopRow.removeFromLeft (40).reduced (2, 4));
+    lfoSyncButton.setBounds (lfoTopRow.removeFromLeft (50).reduced (2, 4));
 
-    layoutKnobRow (lfoTopRow, 2, [this] (int i, juce::Rectangle<int> knobArea)
+    area.removeFromTop (4); // gap
+
+    if (lfoShapeEditor != nullptr)
+        lfoShapeEditor->setBounds (area.removeFromTop (90).reduced (2));
+
+    area.removeFromTop (4); // gap
+
+    auto lfoBottomRow = area.removeFromTop (92);
+    lfoWaveformBox.setBounds (lfoBottomRow.removeFromLeft (100).reduced (2, 30));
+
+    layoutKnobRow (lfoBottomRow, 2, [this] (int i, juce::Rectangle<int> knobArea)
     {
         if (i == 0)
         {
@@ -316,11 +355,6 @@ void OpenwaveAudioProcessorEditor::OscillatorControls::layout (juce::Rectangle<i
             lfoDepthLabel.setBounds (knobArea);
         }
     });
-
-    area.removeFromTop (4); // gap
-
-    if (lfoShapeEditor != nullptr)
-        lfoShapeEditor->setBounds (area.removeFromTop (90).reduced (2));
 }
 
 OpenwaveAudioProcessorEditor::OpenwaveAudioProcessorEditor (OpenwaveAudioProcessor& p)
@@ -425,7 +459,7 @@ OpenwaveAudioProcessorEditor::OpenwaveAudioProcessorEditor (OpenwaveAudioProcess
 
     addAndMakeVisible (midiKeyboard);
 
-    setSize (920, 1130);
+    setSize (920, 1260);
 }
 
 OpenwaveAudioProcessorEditor::~OpenwaveAudioProcessorEditor()

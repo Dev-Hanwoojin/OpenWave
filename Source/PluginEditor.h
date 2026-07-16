@@ -137,6 +137,10 @@ private:
     juce::TextButton presetNextButton { ">" };
     juce::TextButton presetSaveButton { "Save" };
     juce::TextButton presetInitButton { "Init" };
+
+    // Top-left tab bar. OSC shows the main oscillator view; FX slides the rack drawer up
+    // over it. Space is left for more tabs (e.g. a future matrix/arp page) to the right.
+    juce::TextButton oscTabButton { "OSC" };
     juce::TextButton fxTabButton { "FX" };
 
     void refreshPresetList();
@@ -150,7 +154,7 @@ private:
     ContentPanel fxRackPanel;
     bool fxRackVisible = false;
     juce::Rectangle<int> fxRackShownBounds;
-    void toggleFxRack();
+    void setFxRackVisible (bool shouldBeVisible);
 
     std::array<OscillatorControls, 2> oscControls;
     std::array<juce::Rectangle<int>, 2> oscPanelBounds;

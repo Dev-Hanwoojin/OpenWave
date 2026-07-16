@@ -428,9 +428,26 @@ OpenwaveAudioProcessorEditor::OpenwaveAudioProcessorEditor (OpenwaveAudioProcess
     presetInitButton.onClick = [this] { presetManager.resetToInit(); refreshPresetList(); };
     content.addAndMakeVisible (presetInitButton);
 
-    fxTabButton.setTooltip ("Show/hide the FX rack (Distortion + Reverb).");
+    // Tab bar: OSC and FX behave as radio tabs (exactly one active). OSC shows the main
+    // view (rack hidden), FX slides the rack up. Connected edges + an orange "on" colour
+    // make them read as a tab strip and clearly show which page is active.
+    oscTabButton.setTooltip ("Main oscillator / envelope / LFO view.");
+    oscTabButton.setClickingTogglesState (true);
+    oscTabButton.setRadioGroupId (100);
+    oscTabButton.setConnectedEdges (juce::Button::ConnectedOnRight);
+    oscTabButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffff8c3c));
+    oscTabButton.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+    oscTabButton.setToggleState (true, juce::dontSendNotification);
+    oscTabButton.onClick = [this] { setFxRackVisible (false); };
+    content.addAndMakeVisible (oscTabButton);
+
+    fxTabButton.setTooltip ("FX rack: 6 slots of Distortion / Reverb / EQ / Chorus / Delay.");
     fxTabButton.setClickingTogglesState (true);
-    fxTabButton.onClick = [this] { toggleFxRack(); };
+    fxTabButton.setRadioGroupId (100);
+    fxTabButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
+    fxTabButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffff8c3c));
+    fxTabButton.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+    fxTabButton.onClick = [this] { setFxRackVisible (true); };
     content.addAndMakeVisible (fxTabButton);
 
     refreshPresetList();
@@ -541,10 +558,14 @@ OpenwaveAudioProcessorEditor::~OpenwaveAudioProcessorEditor()
     setLookAndFeel (nullptr);
 }
 
-void OpenwaveAudioProcessorEditor::toggleFxRack()
+void OpenwaveAudioProcessorEditor::setFxRackVisible (bool shouldBeVisible)
 {
-    fxRackVisible = ! fxRackVisible;
+    fxRackVisible = shouldBeVisible;
+
+    // Keep both tab buttons' visual state in sync with the actual rack state, whichever
+    // way this was triggered (either tab, or a programmatic call).
     fxTabButton.setToggleState (fxRackVisible, juce::dontSendNotification);
+    oscTabButton.setToggleState (! fxRackVisible, juce::dontSendNotification);
 
     auto targetBounds = fxRackVisible ? fxRackShownBounds : fxRackShownBounds.withY (referenceHeight);
     juce::Desktop::getInstance().getAnimator().animateComponent (&fxRackPanel, targetBounds, 1.0f, 220, false, 1.0, 1.0);
@@ -613,11 +634,11 @@ void OpenwaveAudioProcessorEditor::layoutContent()
 {
     auto area = content.getLocalBounds();
 
-    // Dedicated nav bar row at the very top, separate from the preset bar - just the FX
-    // tab for now, but this is where future OSC/ENV/LFO-style tabs would live too.
+    // Top-left tab bar: OSC | FX (room for more tabs to the right of these).
     {
         auto navRow = area.removeFromTop (navBarHeight).reduced (8, 3);
-        fxTabButton.setBounds (navRow.removeFromRight (60));
+        oscTabButton.setBounds (navRow.removeFromLeft (64));
+        fxTabButton.setBounds (navRow.removeFromLeft (64));
     }
 
     {

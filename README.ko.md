@@ -12,6 +12,14 @@
 
 VST3 플러그인과 Standalone 앱을 설치합니다 — DAW나 개발 도구가 없어도 됩니다. 설치파일은 서명되어 있지 않아서 처음 실행할 때 Windows SmartScreen 경고가 뜰 수 있는데, "추가 정보" > "실행"을 누르면 됩니다.
 
+## 지원 운영체제
+
+| OS | 상태 |
+| --- | --- |
+| Windows 10/11 (x64) | 테스트 완료 — 위 설치파일 제공 (VST3 + Standalone) |
+| macOS | 미검증 — CMake에 `AU`/`VST3`/`Standalone` 타겟이 선언되어 있어 빌드는 될 것으로 예상되지만, 아직 배포용 설치파일은 없음. 소스에서 직접 빌드 필요 |
+| Linux | 지원하지 않음 |
+
 ## 기능
 
 - Basic Shapes / Custom / Wavetable 모드를 지원하는 듀얼 오실레이터, WT Pos로 프레임을 단계별로 선택하는 방식의 웨이브테이블, 유니즌

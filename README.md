@@ -12,6 +12,14 @@ English | [**한국어**](README.ko.md)
 
 Installs the VST3 plugin and Standalone app — no DAW or dev tools required. The installer is unsigned, so Windows SmartScreen may warn on first run; click "More info" > "Run anyway".
 
+## Supported OS
+
+| OS | Status |
+| --- | --- |
+| Windows 10/11 (x64) | Tested — installer above (VST3 + Standalone) |
+| macOS | Untested — `AU`/`VST3`/`Standalone` targets are declared in CMake and should build, but no pre-built installer is provided yet; build from source |
+| Linux | Not supported |
+
 ## Features
 
 - Dual oscillators with Basic Shapes / Custom / Wavetable modes, discrete wavetable frame stepping via WT Pos, and unison

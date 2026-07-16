@@ -33,7 +33,8 @@ target_sources(Openwave
         Source/PluginEditor.cpp
         Source/LfoShapeEditor.cpp
         Source/EnvelopeEditor.cpp
-        Source/PresetManager.cpp)
+        Source/PresetManager.cpp
+        Source/FxSlotComponent.cpp)
 
 target_compile_definitions(Openwave
     PUBLIC

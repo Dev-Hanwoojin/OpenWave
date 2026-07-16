@@ -66,6 +66,63 @@ enum class LfoWaveform
 static constexpr int customShapeTableSize = 128;
 static constexpr int maxUnisonVoices = 8;
 
+// The FX rack: numFxSlots slots, each independently set to any one effect type (or
+// None/empty). Slots process serially in order. Every slot carries parameters/DSP state
+// for every effect type it might hold (APVTS parameters can't be created dynamically at
+// runtime), but only the currently-selected type's processing actually runs.
+static constexpr int numFxSlots = 6;
+
+enum class RackEffectType
+{
+    None = 0,
+    Distortion,
+    Reverb,
+    EQ,
+    Chorus,
+    Delay,
+    numRackEffectTypes
+};
+
+struct EffectSlot
+{
+    std::atomic<float>* typeParam    = nullptr;
+    std::atomic<float>* enabledParam = nullptr; // per-slot bypass, independent of type
+
+    std::atomic<float>* distDriveParam = nullptr;
+    std::atomic<float>* distMixParam   = nullptr;
+
+    std::atomic<float>* reverbSizeParam    = nullptr;
+    std::atomic<float>* reverbDampingParam = nullptr;
+    std::atomic<float>* reverbWidthParam   = nullptr;
+    std::atomic<float>* reverbMixParam     = nullptr;
+    juce::dsp::Reverb reverb;
+
+    // Fully parametric 3-band EQ (low shelf / mid peak / high shelf), each with its own
+    // Freq/Gain/Q.
+    std::atomic<float>* eqLowFreqParam  = nullptr;
+    std::atomic<float>* eqLowGainParam  = nullptr;
+    std::atomic<float>* eqLowQParam     = nullptr;
+    std::atomic<float>* eqMidFreqParam  = nullptr;
+    std::atomic<float>* eqMidGainParam  = nullptr;
+    std::atomic<float>* eqMidQParam     = nullptr;
+    std::atomic<float>* eqHighFreqParam = nullptr;
+    std::atomic<float>* eqHighGainParam = nullptr;
+    std::atomic<float>* eqHighQParam    = nullptr;
+    juce::dsp::IIR::Filter<float> eqLowL, eqLowR, eqMidL, eqMidR, eqHighL, eqHighR;
+
+    std::atomic<float>* chorusRateParam  = nullptr;
+    std::atomic<float>* chorusDepthParam = nullptr;
+    std::atomic<float>* chorusMixParam   = nullptr;
+    juce::dsp::Chorus<float> chorus;
+
+    std::atomic<float>* delayTimeParam         = nullptr;
+    std::atomic<float>* delaySyncEnabledParam  = nullptr;
+    std::atomic<float>* delaySyncDivisionParam = nullptr;
+    std::atomic<float>* delayFeedbackParam     = nullptr;
+    std::atomic<float>* delayMixParam          = nullptr;
+    juce::dsp::DelayLine<float> delayL { 96000 }, delayR { 96000 };
+};
+
 // LFO tempo-sync divisions, in quarter-note beats per LFO cycle. Order must match the
 // "1/16T,1/16,1/16D,1/8T,1/8,1/8D,1/4T,1/4,1/4D,1/2,1/1,2/1" combo box item list.
 static constexpr float lfoSyncDivisionBeats[12] = {
@@ -109,7 +166,10 @@ struct LfoState
 
     LfoState() { computeDefaultShapeTable (customTable); }
 
-    void updateRate (double sampleRate, double hostBpm)
+    // rateModOctaves is a cross-LFO modulation offset (the other LFO's output, if routed
+    // to this LFO's Rate target), applied as an octave shift so it behaves sensibly across
+    // the whole 0.02-20Hz range rather than being lost at one end of it.
+    void updateRate (double sampleRate, double hostBpm, float rateModOctaves = 0.0f)
     {
         float rateHz = rateParam->load();
 
@@ -120,6 +180,7 @@ struct LfoState
             rateHz = static_cast<float> ((hostBpm / 60.0) / beatsPerCycle);
         }
 
+        rateHz = juce::jlimit (0.02f, 20.0f, rateHz * std::pow (2.0f, rateModOctaves));
         phaseIncrement = juce::MathConstants<double>::twoPi * rateHz / sampleRate;
     }
 
@@ -313,17 +374,19 @@ struct OscillatorLayer
         std::atomic_store (&wavetableFrames, std::move (newFrames));
     }
 
-    float sampleWavetable (double normalisedPhase) const
+    float sampleWavetable (double normalisedPhase, float wtPosModOffset = 0.0f) const
     {
         auto frames = std::atomic_load (&wavetableFrames);
         if (frames == nullptr)
             return 0.0f;
-        return sampleWavetableFrames (*frames, wtPositionParam->load(), normalisedPhase);
+        const float wtPos = juce::jlimit (0.0f, 1.0f, wtPositionParam->load() + wtPosModOffset);
+        return sampleWavetableFrames (*frames, wtPos, normalisedPhase);
     }
 
-    float sampleBasicShapes (double normalisedPhase) const
+    float sampleBasicShapes (double normalisedPhase, float wtPosModOffset = 0.0f) const
     {
-        return sampleWavetableFrames (*basicShapesFrames, wtPositionParam->load(), normalisedPhase);
+        const float wtPos = juce::jlimit (0.0f, 1.0f, wtPositionParam->load() + wtPosModOffset);
+        return sampleWavetableFrames (*basicShapesFrames, wtPos, normalisedPhase);
     }
 
     // Samples whatever this oscillator is currently set to produce, for the editor's
@@ -369,11 +432,12 @@ struct OscillatorLayer
     }
 
     // Renders one sample of the given voice, mixing all unison voices and applying that
-    // voice's own amp envelope. modVolumeMultiplier/modPanOffset/modFineTuneCents come from
-    // the processor's modulation matrix (summed LFO contributions routed to this
-    // oscillator's Volume/Pan/Fine Tune targets).
+    // voice's own amp envelope. modVolumeMultiplier/modPanOffset/modFineTuneCents/
+    // modWtPosOffset/modUnisonDetuneOffset/modUnisonSpreadOffset come from the processor's
+    // modulation matrix (summed LFO contributions routed to this oscillator's targets).
     void renderNextSample (VoiceOscillatorState& voice, double sampleRate,
                            float modVolumeMultiplier, float modPanOffset, float modFineTuneCents,
+                           float modWtPosOffset, float modUnisonDetuneOffset, float modUnisonSpreadOffset,
                            float& outLeft, float& outRight) const;
 };
 
@@ -444,10 +508,17 @@ public:
     // --- Modulation matrix: any LFO can be routed to any of the targets below ---
     enum ModTarget
     {
-        Osc1Volume = 0, Osc1Pan, Osc1FineTune,
-        Osc2Volume,     Osc2Pan, Osc2FineTune,
+        Osc1Volume = 0, Osc1Pan, Osc1FineTune, Osc1WtPos, Osc1UnisonDetune, Osc1UnisonSpread,
+        Osc2Volume,     Osc2Pan, Osc2FineTune, Osc2WtPos, Osc2UnisonDetune, Osc2UnisonSpread,
+        FilterCutoff, FilterResonance,
+        Lfo1Rate, Lfo1Depth,
+        Lfo2Rate, Lfo2Depth,
         numModTargets
     };
+
+    // Number of mod-target "slots" per oscillator above (Volume/Pan/FineTune/WtPos/
+    // UnisonDetune/UnisonSpread) - used to compute an oscillator's base target index.
+    static constexpr int numModTargetsPerOsc = 6;
 
     static constexpr int numLfos = 2;
 
@@ -483,12 +554,7 @@ private:
     std::atomic<float>* filterCutoffParam     = nullptr;
     std::atomic<float>* filterResonanceParam  = nullptr;
 
-    std::atomic<float>* distortionDriveParam = nullptr;
-    std::atomic<float>* distortionMixParam   = nullptr;
-
-    juce::dsp::Reverb masterReverb;
-    std::atomic<float>* reverbSizeParam = nullptr;
-    std::atomic<float>* reverbMixParam  = nullptr;
+    std::array<EffectSlot, numFxSlots> fxSlots;
 
     static constexpr int numOscillators = 2;
     std::array<OscillatorLayer, numOscillators> oscillators; // shared config: knobs, tables, LFO
@@ -518,6 +584,26 @@ private:
     std::array<Voice, maxVoices> voices;
     juce::int64 noteOnCounter = 0;
 
+    // Master output limiter state (see processBlock), persisting across blocks:
+    // limiterPeakEnv is a peak-hold level detector (holds the peak across audio cycles so
+    // the gain doesn't chase individual waveform cycles - chasing them distorts the wave
+    // and adds sideband "crackle" on pure tones); limiterEnvelope is the smoothed gain.
+    float limiterPeakEnv = 0.0f;
+    float limiterEnvelope = 1.0f;
+
+    // Lookahead delay for the limiter: the detector reads the (undelayed) input while the
+    // output is delayed by limiterLookahead samples, so the gain is already pulled down
+    // before a transient reaches the output - eliminating the brief clip/tick when a note
+    // onset lands on top of an already-loud bed (reverb tail, held chord).
+    static constexpr int limiterLookahead = 96; // ~2ms at 48kHz
+    std::array<std::vector<float>, 2> limiterDelay;
+    int limiterDelayPos = 0;
+
+    // Scratch buffer for the reverb slot's manual dry/wet blend (holds the dry copy while
+    // the reverb runs fully-wet in place). Sized in prepareToPlay to avoid audio-thread
+    // allocation.
+    juce::AudioBuffer<float> reverbScratch;
+
     std::atomic<float>* voiceModeParam = nullptr; // 0 = Poly, 1 = Mono
     std::atomic<float>* glideTimeParam = nullptr;
 
@@ -529,6 +615,7 @@ private:
 
     int allocatePolyVoice (bool& stolenWhileActive);
     void startVoice (Voice& voice, double frequencyHz, bool resetPhase = true, bool retriggerEnvelope = true);
+    void processFxSlots (juce::AudioBuffer<float>& buffer, double hostBpm);
 
     void handleNoteOn (int midiNoteNumber);
     void handleNoteOff (int midiNoteNumber);

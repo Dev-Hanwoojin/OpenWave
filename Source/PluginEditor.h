@@ -10,6 +10,7 @@
 #include "LfoDragHandle.h"
 #include "WaveformPreview.h"
 #include "PresetManager.h"
+#include "FxSlotComponent.h"
 #include <array>
 
 class OpenwaveAudioProcessorEditor : public juce::AudioProcessorEditor,
@@ -27,6 +28,26 @@ private:
     using SliderAttachment   = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttachment   = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
+    // Every control lives inside this fixed-resolution (referenceWidth x referenceHeight)
+    // component instead of directly on the editor, so the whole UI can be scaled as one
+    // unit via setTransform() when the host/user resizes the actual window - the layout
+    // logic itself (layoutContent()) never has to know the real window size.
+    struct ContentPanel : public juce::Component
+    {
+        std::function<void (juce::Graphics&)> onPaint;
+        void paint (juce::Graphics& g) override { if (onPaint) onPaint (g); }
+    };
+
+    static constexpr int referenceWidth  = 920;
+    static constexpr int referenceHeight = 1170;
+    static constexpr int navBarHeight    = 34;
+    static constexpr int presetBarHeight = 30;
+    static constexpr int keyboardAreaHeight = 100;
+
+    ContentPanel content;
+    void layoutContent();
+    void paintContent (juce::Graphics&);
+
     struct OscillatorControls
     {
         juce::Label label;
@@ -35,7 +56,7 @@ private:
         std::unique_ptr<LfoShapeEditor> waveShapeEditor;
         std::unique_ptr<WaveformPreview> waveformPreview;
         juce::TextButton loadWavetableButton;
-        juce::Slider wtPosSlider;
+        std::unique_ptr<ModulatableSlider> wtPosSlider;
         juce::Label wtPosLabel;
         std::unique_ptr<juce::FileChooser> wavetableFileChooser;
 
@@ -51,9 +72,9 @@ private:
         juce::Label unisonLabel;
         juce::Slider unisonVoicesSlider;
         juce::Label unisonVoicesLabel;
-        juce::Slider unisonDetuneSlider;
+        std::unique_ptr<ModulatableSlider> unisonDetuneSlider;
         juce::Label unisonDetuneLabel;
-        juce::Slider unisonSpreadSlider;
+        std::unique_ptr<ModulatableSlider> unisonSpreadSlider;
         juce::Label unisonSpreadLabel;
         juce::Slider phaseSlider;
         juce::Label phaseLabel;
@@ -71,9 +92,9 @@ private:
         juce::ComboBox lfoWaveformBox;
         juce::ToggleButton lfoSyncButton;
         juce::ComboBox lfoSyncDivisionBox;
-        juce::Slider lfoRateSlider;
+        std::unique_ptr<ModulatableSlider> lfoRateSlider;
         juce::Label lfoRateLabel;
-        juce::Slider lfoDepthSlider;
+        std::unique_ptr<ModulatableSlider> lfoDepthSlider;
         juce::Label lfoDepthLabel;
         std::unique_ptr<LfoShapeEditor> lfoShapeEditor;
 
@@ -116,26 +137,32 @@ private:
     juce::TextButton presetNextButton { ">" };
     juce::TextButton presetSaveButton { "Save" };
     juce::TextButton presetInitButton { "Init" };
+    juce::TextButton fxTabButton { "FX" };
 
     void refreshPresetList();
     void loadPresetIntoUi (const juce::String& name);
     void savePresetFromUi();
+
+    // A rack-style drawer that slides up from behind the keyboard when the FX tab is
+    // clicked, covering almost the whole window (like Serum's FX tab) - the nav bar,
+    // preset bar, and keyboard strip stay visible/usable above and below it. Knobs are a
+    // placeholder; this is meant to eventually get a real rack-hardware skin.
+    ContentPanel fxRackPanel;
+    bool fxRackVisible = false;
+    juce::Rectangle<int> fxRackShownBounds;
+    void toggleFxRack();
 
     std::array<OscillatorControls, 2> oscControls;
     std::array<juce::Rectangle<int>, 2> oscPanelBounds;
 
     juce::Label filterLabel;
     juce::ComboBox filterTypeBox;
-    juce::Slider filterCutoffSlider, filterResonanceSlider;
+    std::unique_ptr<ModulatableSlider> filterCutoffSlider, filterResonanceSlider;
     juce::Label filterCutoffLabel, filterResonanceLabel;
     std::unique_ptr<ComboBoxAttachment> filterTypeAttachment;
     std::unique_ptr<SliderAttachment> filterCutoffAttachment, filterResonanceAttachment;
 
-    juce::Label fxLabel;
-    juce::Slider distortionDriveSlider, distortionMixSlider, reverbSizeSlider, reverbMixSlider;
-    juce::Label distortionDriveLabel, distortionMixLabel, reverbSizeLabel, reverbMixLabel;
-    std::unique_ptr<SliderAttachment> distortionDriveAttachment, distortionMixAttachment,
-                                       reverbSizeAttachment, reverbMixAttachment;
+    std::array<std::unique_ptr<FxSlotComponent>, numFxSlots> fxSlotComponents;
 
     juce::Label voiceLabel;
     juce::ComboBox voiceModeBox;
@@ -144,7 +171,7 @@ private:
     std::unique_ptr<ComboBoxAttachment> voiceModeAttachment;
     std::unique_ptr<SliderAttachment> glideTimeAttachment;
 
-    std::array<juce::Rectangle<int>, 3> bottomPanelBounds; // Voice, Filter, FX - each drawn as its own grouped box
+    std::array<juce::Rectangle<int>, 2> bottomPanelBounds; // Voice, Filter - each drawn as its own grouped box
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OpenwaveAudioProcessorEditor)
 };

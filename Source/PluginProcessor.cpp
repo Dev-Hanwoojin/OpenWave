@@ -119,23 +119,102 @@ namespace
             juce::NormalisableRange<float> (0.1f, 10.0f, 0.0f, 0.3f), 0.7f));
     }
 
-    void addMasterFxParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>& params)
+    void addFxSlotParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>& params, int slotIndex)
     {
+        const juce::String prefix = "fxSlot" + juce::String (slotIndex);
+
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { prefix + "Type", 1 }, prefix + " Type",
+            juce::StringArray { "None", "Distortion", "Reverb", "EQ", "Chorus", "Delay" }, 0));
+
+        params.push_back (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { prefix + "Enabled", 1 }, prefix + " Enabled", true));
+
         params.push_back (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "distortionDrive", 1 }, "Distortion Drive",
+            juce::ParameterID { prefix + "DistDrive", 1 }, prefix + " Distortion Drive",
             juce::NormalisableRange<float> (1.0f, 20.0f, 0.0f, 0.4f), 5.0f));
 
         params.push_back (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "distortionMix", 1 }, "Distortion Mix",
-            juce::NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+            juce::ParameterID { prefix + "DistMix", 1 }, prefix + " Distortion Mix",
+            juce::NormalisableRange<float> (0.0f, 1.0f), 1.0f));
 
         params.push_back (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "reverbSize", 1 }, "Reverb Size",
+            juce::ParameterID { prefix + "ReverbSize", 1 }, prefix + " Reverb Size",
             juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f));
 
         params.push_back (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "reverbMix", 1 }, "Reverb Mix",
-            juce::NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+            juce::ParameterID { prefix + "ReverbDamping", 1 }, prefix + " Reverb Damping",
+            juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "ReverbWidth", 1 }, prefix + " Reverb Width",
+            juce::NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "ReverbMix", 1 }, prefix + " Reverb Mix",
+            juce::NormalisableRange<float> (0.0f, 1.0f), 0.3f));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "EqLowFreq", 1 }, prefix + " EQ Low Freq",
+            juce::NormalisableRange<float> (20.0f, 500.0f, 0.0f, 0.4f), 200.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "EqLowGain", 1 }, prefix + " EQ Low Gain",
+            juce::NormalisableRange<float> (-12.0f, 12.0f), 0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "EqLowQ", 1 }, prefix + " EQ Low Q",
+            juce::NormalisableRange<float> (0.1f, 10.0f, 0.0f, 0.4f), 0.707f));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "EqMidFreq", 1 }, prefix + " EQ Mid Freq",
+            juce::NormalisableRange<float> (200.0f, 8000.0f, 0.0f, 0.3f), 1000.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "EqMidGain", 1 }, prefix + " EQ Mid Gain",
+            juce::NormalisableRange<float> (-12.0f, 12.0f), 0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "EqMidQ", 1 }, prefix + " EQ Mid Q",
+            juce::NormalisableRange<float> (0.1f, 10.0f, 0.0f, 0.4f), 0.7f));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "EqHighFreq", 1 }, prefix + " EQ High Freq",
+            juce::NormalisableRange<float> (2000.0f, 20000.0f, 0.0f, 0.3f), 5000.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "EqHighGain", 1 }, prefix + " EQ High Gain",
+            juce::NormalisableRange<float> (-12.0f, 12.0f), 0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "EqHighQ", 1 }, prefix + " EQ High Q",
+            juce::NormalisableRange<float> (0.1f, 10.0f, 0.0f, 0.4f), 0.707f));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "ChorusRate", 1 }, prefix + " Chorus Rate",
+            juce::NormalisableRange<float> (0.05f, 5.0f, 0.0f, 0.4f), 1.0f));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "ChorusDepth", 1 }, prefix + " Chorus Depth",
+            juce::NormalisableRange<float> (0.0f, 1.0f), 0.3f));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "ChorusMix", 1 }, prefix + " Chorus Mix",
+            juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "DelayTime", 1 }, prefix + " Delay Time",
+            juce::NormalisableRange<float> (0.02f, 1.5f, 0.0f, 0.4f), 0.35f));
+
+        params.push_back (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { prefix + "DelaySyncEnabled", 1 }, prefix + " Delay Sync", false));
+
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { prefix + "DelaySyncDivision", 1 }, prefix + " Delay Sync Division",
+            juce::StringArray { "1/16 T", "1/16", "1/16 D", "1/8 T", "1/8", "1/8 D",
+                                 "1/4 T", "1/4", "1/4 D", "1/2", "1/1", "2/1" }, 7));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "DelayFeedback", 1 }, prefix + " Delay Feedback",
+            juce::NormalisableRange<float> (0.0f, 0.95f), 0.35f));
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { prefix + "DelayMix", 1 }, prefix + " Delay Mix",
+            juce::NormalisableRange<float> (0.0f, 1.0f), 0.35f));
     }
 
     void addVoiceParameters (std::vector<std::unique_ptr<juce::RangedAudioParameter>>& params)
@@ -219,6 +298,7 @@ std::shared_ptr<WavetableFrames> createDefaultWavetable()
 
 void OscillatorLayer::renderNextSample (VoiceOscillatorState& voice, double sampleRate,
                                         float modVolumeMultiplier, float modPanOffset, float modFineTuneCents,
+                                        float modWtPosOffset, float modUnisonDetuneOffset, float modUnisonSpreadOffset,
                                         float& outLeft, float& outRight) const
 {
     const auto waveform = static_cast<OscWaveform> (static_cast<int> (waveformParam->load()));
@@ -229,8 +309,8 @@ void OscillatorLayer::renderNextSample (VoiceOscillatorState& voice, double samp
     const double fineTuneMultiplier = std::pow (2.0, fineTuneCents / 1200.0) * octaveMultiplier;
 
     const int numVoices = juce::jlimit (1, maxUnisonVoices, static_cast<int> (std::round (unisonVoicesParam->load())));
-    const float detuneAmount = unisonDetuneParam->load();
-    const float spreadAmount = unisonSpreadParam->load();
+    const float detuneAmount = juce::jlimit (0.0f, 1.0f, unisonDetuneParam->load() + modUnisonDetuneOffset);
+    const float spreadAmount = juce::jlimit (0.0f, 1.0f, unisonSpreadParam->load() + modUnisonSpreadOffset);
 
     constexpr float maxDetuneCents = 25.0f;
     const float voiceGain = 1.0f / std::sqrt (static_cast<float> (numVoices));
@@ -255,8 +335,8 @@ void OscillatorLayer::renderNextSample (VoiceOscillatorState& voice, double samp
         const float waveSample = (waveform == OscWaveform::Custom)
             ? sampleShapeTable (customWaveTable, normalisedVoicePhase)
             : (waveform == OscWaveform::Wavetable)
-                ? sampleWavetable (normalisedVoicePhase)
-                : sampleBasicShapes (normalisedVoicePhase);
+                ? sampleWavetable (normalisedVoicePhase, modWtPosOffset)
+                : sampleBasicShapes (normalisedVoicePhase, modWtPosOffset);
         const float raw = waveSample * envLevel * voiceGain;
 
         voicePhase += increment;
@@ -321,10 +401,37 @@ OpenwaveAudioProcessor::OpenwaveAudioProcessor()
     filterCutoffParam    = apvts.getRawParameterValue ("filterCutoff");
     filterResonanceParam = apvts.getRawParameterValue ("filterResonance");
 
-    distortionDriveParam = apvts.getRawParameterValue ("distortionDrive");
-    distortionMixParam   = apvts.getRawParameterValue ("distortionMix");
-    reverbSizeParam      = apvts.getRawParameterValue ("reverbSize");
-    reverbMixParam       = apvts.getRawParameterValue ("reverbMix");
+    for (int i = 0; i < numFxSlots; ++i)
+    {
+        const juce::String prefix = "fxSlot" + juce::String (i);
+        auto& slot = fxSlots[(size_t) i];
+
+        slot.typeParam             = apvts.getRawParameterValue (prefix + "Type");
+        slot.enabledParam          = apvts.getRawParameterValue (prefix + "Enabled");
+        slot.distDriveParam        = apvts.getRawParameterValue (prefix + "DistDrive");
+        slot.distMixParam          = apvts.getRawParameterValue (prefix + "DistMix");
+        slot.reverbSizeParam       = apvts.getRawParameterValue (prefix + "ReverbSize");
+        slot.reverbDampingParam    = apvts.getRawParameterValue (prefix + "ReverbDamping");
+        slot.reverbWidthParam      = apvts.getRawParameterValue (prefix + "ReverbWidth");
+        slot.reverbMixParam        = apvts.getRawParameterValue (prefix + "ReverbMix");
+        slot.eqLowFreqParam        = apvts.getRawParameterValue (prefix + "EqLowFreq");
+        slot.eqLowGainParam        = apvts.getRawParameterValue (prefix + "EqLowGain");
+        slot.eqLowQParam           = apvts.getRawParameterValue (prefix + "EqLowQ");
+        slot.eqMidFreqParam        = apvts.getRawParameterValue (prefix + "EqMidFreq");
+        slot.eqMidGainParam        = apvts.getRawParameterValue (prefix + "EqMidGain");
+        slot.eqMidQParam           = apvts.getRawParameterValue (prefix + "EqMidQ");
+        slot.eqHighFreqParam       = apvts.getRawParameterValue (prefix + "EqHighFreq");
+        slot.eqHighGainParam       = apvts.getRawParameterValue (prefix + "EqHighGain");
+        slot.eqHighQParam          = apvts.getRawParameterValue (prefix + "EqHighQ");
+        slot.chorusRateParam       = apvts.getRawParameterValue (prefix + "ChorusRate");
+        slot.chorusDepthParam      = apvts.getRawParameterValue (prefix + "ChorusDepth");
+        slot.chorusMixParam        = apvts.getRawParameterValue (prefix + "ChorusMix");
+        slot.delayTimeParam        = apvts.getRawParameterValue (prefix + "DelayTime");
+        slot.delaySyncEnabledParam = apvts.getRawParameterValue (prefix + "DelaySyncEnabled");
+        slot.delaySyncDivisionParam = apvts.getRawParameterValue (prefix + "DelaySyncDivision");
+        slot.delayFeedbackParam    = apvts.getRawParameterValue (prefix + "DelayFeedback");
+        slot.delayMixParam         = apvts.getRawParameterValue (prefix + "DelayMix");
+    }
 
     for (auto& voice : voices)
         for (int o = 0; o < numOscillators; ++o)
@@ -347,7 +454,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout OpenwaveAudioProcessor::crea
     addOscParameters (params, 1);
     addOscParameters (params, 2);
     addFilterParameters (params);
-    addMasterFxParameters (params);
+    for (int i = 0; i < numFxSlots; ++i)
+        addFxSlotParameters (params, i);
     addVoiceParameters (params);
 
     return { params.begin(), params.end() };
@@ -356,6 +464,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout OpenwaveAudioProcessor::crea
 void OpenwaveAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     currentSampleRate = sampleRate;
+
+    limiterPeakEnv = 0.0f;
+    limiterEnvelope = 1.0f;
+    for (auto& ch : limiterDelay)
+        ch.assign (limiterLookahead, 0.0f);
+    limiterDelayPos = 0;
+    setLatencySamples (limiterLookahead);
 
     for (auto& osc : oscillators)
     {
@@ -382,8 +497,49 @@ void OpenwaveAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     masterFilter.prepare (spec);
     masterFilter.reset();
 
-    masterReverb.prepare (spec);
-    masterReverb.reset();
+    reverbScratch.setSize (2, samplesPerBlock, false, false, true);
+
+    const juce::dsp::ProcessSpec monoSpec { sampleRate, static_cast<juce::uint32> (samplesPerBlock), 1 };
+    const int maxDelaySamples = static_cast<int> (sampleRate * 1.5) + 32;
+
+    for (auto& slot : fxSlots)
+    {
+        slot.reverb.prepare (spec);
+        slot.reverb.reset();
+
+        slot.chorus.prepare (spec);
+        slot.chorus.reset();
+
+        for (auto* filter : { &slot.eqLowL, &slot.eqLowR, &slot.eqMidL, &slot.eqMidR, &slot.eqHighL, &slot.eqHighR })
+            filter->prepare (monoSpec);
+
+        // IIR::Filter defaults to first-order (4-coefficient) identity coefficients, but
+        // makeLowShelf/makePeakFilter/makeHighShelf all produce second-order (6-coefficient)
+        // biquads. JUCE requires reset() after the coefficient *order* changes, not just the
+        // values - skipping that (as the per-block update in processEqSlot() does, since it
+        // never changes order again after this) leaves the filter's internal state sized for
+        // the wrong order and it silently stops doing anything. Seed real biquad coefficients
+        // here first, then reset once, so every later per-block update is same-order and safe.
+        {
+            auto lowCoeffs = juce::dsp::IIR::Coefficients<float>::makeLowShelf (sampleRate, 200.0f, 0.707f, 1.0f);
+            auto midCoeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter (sampleRate, 1000.0f, 0.7f, 1.0f);
+            auto highCoeffs = juce::dsp::IIR::Coefficients<float>::makeHighShelf (sampleRate, 5000.0f, 0.707f, 1.0f);
+
+            *slot.eqLowL.coefficients = *lowCoeffs;   *slot.eqLowR.coefficients = *lowCoeffs;
+            *slot.eqMidL.coefficients = *midCoeffs;   *slot.eqMidR.coefficients = *midCoeffs;
+            *slot.eqHighL.coefficients = *highCoeffs; *slot.eqHighR.coefficients = *highCoeffs;
+        }
+
+        for (auto* filter : { &slot.eqLowL, &slot.eqLowR, &slot.eqMidL, &slot.eqMidR, &slot.eqHighL, &slot.eqHighR })
+            filter->reset();
+
+        slot.delayL.setMaximumDelayInSamples (maxDelaySamples);
+        slot.delayR.setMaximumDelayInSamples (maxDelaySamples);
+        slot.delayL.prepare (monoSpec);
+        slot.delayR.prepare (monoSpec);
+        slot.delayL.reset();
+        slot.delayR.reset();
+    }
 }
 
 void OpenwaveAudioProcessor::releaseResources() {}
@@ -539,22 +695,167 @@ void OpenwaveAudioProcessor::handleNoteOff (int midiNoteNumber)
 
 namespace
 {
-    // Two oscillators at their default 0.8 volume already sum close to +/-1.6 for a single
-    // note, and up to maxVoices held/overlapping notes during a fast keyboard drag stack up
-    // far beyond that - without any headroom management this clips/wraps at the audio
-    // device and is heard as harsh crackling. Fully transparent below the threshold (normal
-    // single-note playing is untouched); only engages a soft knee for genuine overs, so it
-    // never hard-clips or wraps.
-    float safetyLimiter (float x)
+    void processDistortionSlot (EffectSlot& slot, juce::AudioBuffer<float>& buffer)
     {
-        constexpr float threshold = 0.98f;
-        const float absX = std::abs (x);
-        if (absX <= threshold)
-            return x;
+        const float drive = slot.distDriveParam->load();
+        const float mix = slot.distMixParam->load();
+        if (mix <= 0.0001f)
+            return;
 
-        const float over = absX - threshold;
-        const float compressed = threshold + over / (1.0f + over * 4.0f);
-        return x < 0.0f ? -compressed : compressed;
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        {
+            auto* data = buffer.getWritePointer (ch);
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+            {
+                const float dry = data[i];
+                data[i] = dry + (std::tanh (dry * drive) - dry) * mix;
+            }
+        }
+    }
+
+    void processReverbSlot (EffectSlot& slot, juce::AudioBuffer<float>& buffer, juce::AudioBuffer<float>& scratch)
+    {
+        const int numSamples  = buffer.getNumSamples();
+        const int numChannels = buffer.getNumChannels();
+        const float mix = slot.reverbMixParam->load();
+
+        // Run juce::Reverb 100% wet and do the dry/wet blend ourselves at unity gain.
+        // juce::Reverb's own dry/wet mix bakes in a 2x dry and 3x wet scale factor, which
+        // pushes a normal-level input well past full scale and keeps the output limiter
+        // continuously engaged - the limiter then modulates the reverb's natural amplitude
+        // beating into audible sideband crackle on pure tones. Blending manually keeps the
+        // level bounded (dry + wet both <= input level), so the limiter can idle.
+        juce::dsp::Reverb::Parameters params;
+        params.roomSize = slot.reverbSizeParam->load();
+        params.damping  = slot.reverbDampingParam->load();
+        params.width    = slot.reverbWidthParam->load();
+        params.wetLevel = 1.0f;
+        params.dryLevel = 0.0f;
+        slot.reverb.setParameters (params);
+
+        // Keep a dry copy, then let the reverb overwrite `buffer` with pure wet.
+        for (int ch = 0; ch < numChannels; ++ch)
+            scratch.copyFrom (ch, 0, buffer, ch, 0, numSamples);
+
+        juce::dsp::AudioBlock<float> block (buffer);
+        juce::dsp::ProcessContextReplacing<float> context (block);
+        slot.reverb.process (context);
+
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            auto* wet = buffer.getWritePointer (ch);
+            const auto* dry = scratch.getReadPointer (ch);
+            for (int i = 0; i < numSamples; ++i)
+                wet[i] = dry[i] * (1.0f - mix) + wet[i] * mix;
+        }
+    }
+
+    // Fully parametric 3-band EQ - recomputed every block (cheap enough at block rate; the
+    // trig/log math in makeXShelf/makePeakFilter just isn't worth micro-optimising here).
+    void updateEqCoefficients (EffectSlot& slot, double sampleRate)
+    {
+        auto lowCoeffs = juce::dsp::IIR::Coefficients<float>::makeLowShelf (
+            sampleRate, slot.eqLowFreqParam->load(), slot.eqLowQParam->load(),
+            juce::Decibels::decibelsToGain (slot.eqLowGainParam->load()));
+        *slot.eqLowL.coefficients = *lowCoeffs;
+        *slot.eqLowR.coefficients = *lowCoeffs;
+
+        auto midCoeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter (
+            sampleRate, slot.eqMidFreqParam->load(), slot.eqMidQParam->load(),
+            juce::Decibels::decibelsToGain (slot.eqMidGainParam->load()));
+        *slot.eqMidL.coefficients = *midCoeffs;
+        *slot.eqMidR.coefficients = *midCoeffs;
+
+        auto highCoeffs = juce::dsp::IIR::Coefficients<float>::makeHighShelf (
+            sampleRate, slot.eqHighFreqParam->load(), slot.eqHighQParam->load(),
+            juce::Decibels::decibelsToGain (slot.eqHighGainParam->load()));
+        *slot.eqHighL.coefficients = *highCoeffs;
+        *slot.eqHighR.coefficients = *highCoeffs;
+    }
+
+    void processEqSlot (EffectSlot& slot, juce::AudioBuffer<float>& buffer, double sampleRate)
+    {
+        updateEqCoefficients (slot, sampleRate);
+
+        auto* left  = buffer.getWritePointer (0);
+        auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            left[i] = slot.eqHighL.processSample (slot.eqMidL.processSample (slot.eqLowL.processSample (left[i])));
+            if (right != nullptr)
+                right[i] = slot.eqHighR.processSample (slot.eqMidR.processSample (slot.eqLowR.processSample (right[i])));
+        }
+    }
+
+    void processChorusSlot (EffectSlot& slot, juce::AudioBuffer<float>& buffer)
+    {
+        slot.chorus.setRate (slot.chorusRateParam->load());
+        slot.chorus.setDepth (slot.chorusDepthParam->load());
+        slot.chorus.setMix (slot.chorusMixParam->load());
+        slot.chorus.setCentreDelay (7.0f);
+        slot.chorus.setFeedback (0.0f);
+
+        juce::dsp::AudioBlock<float> block (buffer);
+        juce::dsp::ProcessContextReplacing<float> context (block);
+        slot.chorus.process (context);
+    }
+
+    void processDelaySlot (EffectSlot& slot, juce::AudioBuffer<float>& buffer, double sampleRate, double hostBpm)
+    {
+        float delaySeconds = slot.delayTimeParam->load();
+        if (slot.delaySyncEnabledParam->load() > 0.5f)
+        {
+            const int divisionIndex = juce::jlimit (0, 11, static_cast<int> (slot.delaySyncDivisionParam->load()));
+            delaySeconds = static_cast<float> (lfoSyncDivisionBeats[divisionIndex] * (60.0 / hostBpm));
+        }
+        const float delaySamples = delaySeconds * static_cast<float> (sampleRate);
+        const float feedback = slot.delayFeedbackParam->load();
+        const float mix = slot.delayMixParam->load();
+
+        slot.delayL.setDelay (delaySamples);
+        slot.delayR.setDelay (delaySamples);
+
+        auto* left  = buffer.getWritePointer (0);
+        auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            const float inL = left[i];
+            const float wetL = slot.delayL.popSample (0);
+            slot.delayL.pushSample (0, inL + wetL * feedback);
+            left[i] = inL + (wetL - inL) * mix;
+
+            if (right != nullptr)
+            {
+                const float inR = right[i];
+                const float wetR = slot.delayR.popSample (0);
+                slot.delayR.pushSample (0, inR + wetR * feedback);
+                right[i] = inR + (wetR - inR) * mix;
+            }
+        }
+    }
+}
+
+void OpenwaveAudioProcessor::processFxSlots (juce::AudioBuffer<float>& buffer, double hostBpm)
+{
+    for (auto& slot : fxSlots)
+    {
+        if (slot.enabledParam->load() <= 0.5f)
+            continue; // bypassed - leave the buffer untouched, same as an empty slot
+
+        const auto type = static_cast<RackEffectType> (static_cast<int> (slot.typeParam->load()));
+        switch (type)
+        {
+            case RackEffectType::Distortion: processDistortionSlot (slot, buffer); break;
+            case RackEffectType::Reverb:     processReverbSlot (slot, buffer, reverbScratch); break;
+            case RackEffectType::EQ:         processEqSlot (slot, buffer, currentSampleRate); break;
+            case RackEffectType::Chorus:     processChorusSlot (slot, buffer); break;
+            case RackEffectType::Delay:      processDelaySlot (slot, buffer, currentSampleRate, hostBpm); break;
+            case RackEffectType::None:
+            case RackEffectType::numRackEffectTypes:
+            default: break;
+        }
     }
 }
 
@@ -576,9 +877,6 @@ void OpenwaveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                 hostBpm = *bpm;
     }
 
-    for (auto& osc : oscillators)
-        osc.lfo.updateRate (currentSampleRate, hostBpm);
-
     const bool isMono = static_cast<int> (voiceModeParam->load()) == 1;
 
     const double glideTime = juce::jmax (0.0, static_cast<double> (glideTimeParam->load()));
@@ -591,8 +889,27 @@ void OpenwaveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     masterFilter.setType (static_cast<int> (filterTypeParam->load()) == 0
                               ? juce::dsp::StateVariableTPTFilterType::lowpass
                               : juce::dsp::StateVariableTPTFilterType::highpass);
-    masterFilter.setCutoffFrequency (filterCutoffParam->load());
-    masterFilter.setResonance (filterResonanceParam->load());
+
+    // Cross-LFO Rate modulation (the other LFO routed to this LFO's Rate target) is applied
+    // at block rate using the previous block's tail output: LfoState::updateRate() only
+    // recomputes the phase increment once per block, so a per-sample update isn't needed for
+    // it to read as real modulation, and this avoids a same-block circular dependency
+    // between the two LFOs.
+    const std::array<float, numLfos> lfoOutputAtBlockStart {
+        lfoOutputValue[0].load (std::memory_order_relaxed),
+        lfoOutputValue[1].load (std::memory_order_relaxed)
+    };
+
+    for (int i = 0; i < numLfos; ++i)
+    {
+        const int otherIdx = 1 - i;
+        const int rateTarget = (i == 0) ? Lfo1Rate : Lfo2Rate;
+        float rateModOctaves = 0.0f;
+        if (isModConnected (otherIdx, rateTarget))
+            rateModOctaves = lfoOutputAtBlockStart[(size_t) otherIdx] * 2.0f; // +/-2 octaves at full depth
+
+        oscillators[(size_t) i].lfo.updateRate (currentSampleRate, hostBpm, rateModOctaves);
+    }
 
     int sampleIndex = 0;
 
@@ -604,13 +921,29 @@ void OpenwaveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                 voices[0].oscStates[0].baseFrequencyHz = voices[0].oscStates[1].baseFrequencyHz
                     = monoGlideFrequency.getNextValue();
 
+            // Snapshot each LFO's previous-sample output before overwriting it below, so
+            // cross-LFO Depth modulation reads a settled value instead of creating a
+            // same-sample circular dependency between the two LFOs.
+            const std::array<float, numLfos> prevLfoOutput {
+                lfoOutputValue[0].load (std::memory_order_relaxed),
+                lfoOutputValue[1].load (std::memory_order_relaxed)
+            };
+
             std::array<float, numLfos> lfoContribution {};
             for (int i = 0; i < numLfos; ++i)
             {
                 auto& lfo = oscillators[(size_t) i].lfo;
                 const float raw = lfo.renderNextRawValue();
                 const bool enabled = lfo.enabledParam->load() > 0.5f;
-                lfoContribution[(size_t) i] = enabled ? raw * lfo.depthParam->load() : 0.0f;
+
+                const int otherIdx = 1 - i;
+                const int depthTarget = (i == 0) ? Lfo1Depth : Lfo2Depth;
+                float depthMod = 0.0f;
+                if (isModConnected (otherIdx, depthTarget))
+                    depthMod = prevLfoOutput[(size_t) otherIdx] * 0.5f;
+                const float depth = juce::jlimit (0.0f, 1.0f, lfo.depthParam->load() + depthMod);
+
+                lfoContribution[(size_t) i] = enabled ? raw * depth : 0.0f;
                 lfoOutputValue[(size_t) i].store (lfoContribution[(size_t) i], std::memory_order_relaxed);
             }
 
@@ -630,15 +963,20 @@ void OpenwaveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
                 for (int i = 0; i < numOscillators; ++i)
                 {
-                    const int base = i * 3;
-                    const float volMod  = 1.0f + modSum[(size_t) (base + 0)] * 0.5f;
-                    const float panMod  = modSum[(size_t) (base + 1)];
-                    const float fineMod = modSum[(size_t) (base + 2)] * 100.0f;
+                    const int base = i * numModTargetsPerOsc;
+                    const float volMod    = 1.0f + modSum[(size_t) (base + 0)] * 0.5f;
+                    const float panMod    = modSum[(size_t) (base + 1)];
+                    const float fineMod   = modSum[(size_t) (base + 2)] * 100.0f;
+                    const float wtPosMod  = modSum[(size_t) (base + 3)] * 0.5f;
+                    const float detuneMod = modSum[(size_t) (base + 4)] * 0.5f;
+                    const float spreadMod = modSum[(size_t) (base + 5)] * 0.5f;
 
                     float oscLeft = 0.0f;
                     float oscRight = 0.0f;
                     oscillators[(size_t) i].renderNextSample (voice.oscStates[(size_t) i], currentSampleRate,
-                                                              volMod, panMod, fineMod, oscLeft, oscRight);
+                                                              volMod, panMod, fineMod,
+                                                              wtPosMod, detuneMod, spreadMod,
+                                                              oscLeft, oscRight);
                     mixLeft  += oscLeft;
                     mixRight += oscRight;
                 }
@@ -647,9 +985,20 @@ void OpenwaveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                     voice.midiNote = -1;
             }
 
-            left[sampleIndex] = masterFilter.processSample (0, mixLeft);
+            const float cutoffMod = std::pow (2.0f, modSum[(size_t) FilterCutoff] * 4.0f); // +/-4 octaves at full depth
+            masterFilter.setCutoffFrequency (juce::jlimit (20.0f, 20000.0f, filterCutoffParam->load() * cutoffMod));
+            masterFilter.setResonance (juce::jlimit (0.1f, 10.0f, filterResonanceParam->load() + modSum[(size_t) FilterResonance] * 3.0f));
+
+            // Master gain staging: two oscillators at their default 0.8 volume sum coherently
+            // to ~1.6 for a single note - well over full scale. Scaling down here keeps a
+            // normal patch comfortably under the output limiter's threshold, so the limiter
+            // idles (constant unity gain) instead of continuously reducing gain. That matters
+            // because a continuously-engaged limiter tracks the amplitude "beating" that
+            // reverb introduces and turns it into audible sideband modulation on pure tones.
+            constexpr float masterOutputGain = 0.5f;
+            left[sampleIndex]  = masterFilter.processSample (0, mixLeft * masterOutputGain);
             if (right != nullptr)
-                right[sampleIndex] = masterFilter.processSample (1, mixRight);
+                right[sampleIndex] = masterFilter.processSample (1, mixRight * masterOutputGain);
         }
     };
 
@@ -666,40 +1015,56 @@ void OpenwaveAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
     renderRange (buffer.getNumSamples());
 
-    const float driveAmount = distortionDriveParam->load();
-    const float distMix = distortionMixParam->load();
-    if (distMix > 0.0001f)
+    processFxSlots (buffer, hostBpm);
+
+    // Master output limiter. Two stages, both designed to NOT distort sustained pure tones:
+    //   1. A peak-hold level detector (limiterPeakEnv): rises instantly to a new peak, then
+    //      decays slowly (~50ms). Holding the peak across the waveform's cycles is the key -
+    //      a plain per-sample |x| detector drops to zero every half-cycle, which would make
+    //      the gain pump up and down within each cycle, reshaping the wave and adding
+    //      sideband "crackle" (worst on pure sines). Holding keeps the detected level - and
+    //      therefore the gain - steady across cycles, so a limited sine just gets quieter,
+    //      not distorted.
+    //   2. A gain smoother (limiterEnvelope) that eases toward threshold/level. Since the
+    //      detector is already steady for steady tones, the gain settles to a constant.
+    // A final hard clamp catches only the brief overshoot while the gain is still easing in.
     {
+        constexpr float limiterThreshold = 0.95f;
+        // Peak-hold makes the detected level steady across cycles, so a fast gain attack no
+        // longer chases the waveform - meaning we can attack quickly (catching the note-onset
+        // transient before the hard clamp has to clip it) without reintroducing distortion.
+        // The long hold keeps detector ripple tiny, so the steady-state gain is genuinely flat.
+        const float peakDecay    = std::exp  (-1.0f / (0.120f * static_cast<float> (currentSampleRate)));         // ~120ms hold
+        const float attackCoeff  = 1.0f - std::exp (-1.0f / (0.001f * static_cast<float> (currentSampleRate)));  // ~1ms
+        const float releaseCoeff = 1.0f - std::exp (-1.0f / (0.200f * static_cast<float> (currentSampleRate)));  // ~200ms
+
         for (int i = 0; i < buffer.getNumSamples(); ++i)
         {
-            const float dryL = left[i];
-            left[i] = dryL + (std::tanh (dryL * driveAmount) - dryL) * distMix;
+            const float in = juce::jmax (std::abs (left[i]), right != nullptr ? std::abs (right[i]) : 0.0f);
+            limiterPeakEnv = juce::jmax (in, limiterPeakEnv * peakDecay);
+
+            const float targetGain = limiterPeakEnv > limiterThreshold ? (limiterThreshold / limiterPeakEnv) : 1.0f;
+            const float coeff = targetGain < limiterEnvelope ? attackCoeff : releaseCoeff;
+            limiterEnvelope += (targetGain - limiterEnvelope) * coeff;
+
+            // Swap the current input into the lookahead delay and pull the delayed sample
+            // out: the gain we just computed reacts to the input that is limiterLookahead
+            // samples *ahead* of what we're outputting now, so a transient is already being
+            // attenuated by the time it emerges.
+            const float delayedL = limiterDelay[0][(size_t) limiterDelayPos];
+            limiterDelay[0][(size_t) limiterDelayPos] = left[i];
+            left[i] = juce::jlimit (-1.0f, 1.0f, delayedL * limiterEnvelope);
 
             if (right != nullptr)
             {
-                const float dryR = right[i];
-                right[i] = dryR + (std::tanh (dryR * driveAmount) - dryR) * distMix;
+                const float delayedR = limiterDelay[1][(size_t) limiterDelayPos];
+                limiterDelay[1][(size_t) limiterDelayPos] = right[i];
+                right[i] = juce::jlimit (-1.0f, 1.0f, delayedR * limiterEnvelope);
             }
+
+            if (++limiterDelayPos >= limiterLookahead)
+                limiterDelayPos = 0;
         }
-    }
-
-    juce::dsp::Reverb::Parameters reverbParams;
-    reverbParams.roomSize = reverbSizeParam->load();
-    reverbParams.damping  = 0.5f;
-    reverbParams.wetLevel = reverbMixParam->load();
-    reverbParams.dryLevel = 1.0f - reverbMixParam->load();
-    reverbParams.width    = 1.0f;
-    masterReverb.setParameters (reverbParams);
-
-    juce::dsp::AudioBlock<float> block (buffer);
-    juce::dsp::ProcessContextReplacing<float> context (block);
-    masterReverb.process (context);
-
-    for (int i = 0; i < buffer.getNumSamples(); ++i)
-    {
-        left[i] = safetyLimiter (left[i]);
-        if (right != nullptr)
-            right[i] = safetyLimiter (right[i]);
     }
 }
 

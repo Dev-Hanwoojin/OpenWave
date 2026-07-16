@@ -71,6 +71,9 @@ void LfoShapeEditor::updateTable()
 
 void LfoShapeEditor::mouseDown (const juce::MouseEvent& event)
 {
+    if (onDraw)
+        onDraw();
+
     const auto pos = event.position;
     const int hit = findNearestPointIndex (pos);
 

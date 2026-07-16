@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <atomic>
+#include <functional>
 #include <vector>
 
 // A small draggable point-editor for drawing a custom one-cycle LFO shape,
@@ -14,6 +15,11 @@ class LfoShapeEditor : public juce::Component,
 {
 public:
     LfoShapeEditor (std::atomic<float>* tableToWrite, int tableSizeIn);
+
+    // Fired as soon as the user starts drawing/dragging a point, so the owning editor can
+    // switch its waveform dropdown to "Custom" - otherwise the drawn shape is written to the
+    // table but never actually selected as the audio source.
+    std::function<void()> onDraw;
 
     void paint (juce::Graphics&) override;
     void resized() override;
